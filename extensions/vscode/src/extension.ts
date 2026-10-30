@@ -33,7 +33,13 @@ export function activate(context: vscode.ExtensionContext): void {
     const nodes = await call<Omit<Node, "root">[]>("children", { root, path: dir, settings: settings(root) });
     return nodes.map((n) => ({ ...n, root }));
   });
-  const view = vscode.window.createTreeView("snapshot.files", { treeDataProvider: tree, showCollapseAll: true });
+  // Manual: the server computes folder and file states; VS Code's own cascade would turn one unchecked file
+  // into an excluded folder.
+  const view = vscode.window.createTreeView("snapshot.files", {
+    treeDataProvider: tree,
+    showCollapseAll: true,
+    manageCheckboxStateManually: true,
+  });
 
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
   status.command = "snapshot.generate";
@@ -111,7 +117,10 @@ function server(): Promise<SnapshotClient> {
     client =
       "error" in found
         ? Promise.reject(new Error(found.error))
-        : SnapshotClient.start(found.path, (line) => log.appendLine(line));
+        : SnapshotClient.start(found.path, (line) => log.appendLine(line)).then((c) => {
+            c.onExit(() => (client = undefined)); // a crashed server is restarted on the next call
+            return c;
+          });
     client.catch(() => (client = undefined));
   }
   return client;

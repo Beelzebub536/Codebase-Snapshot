@@ -39,6 +39,7 @@ pub enum Override {
 }
 
 /// Key: relative path of a file or folder, no trailing '/'. The nearest key on the path wins.
+/// Exclude covers everything below it; include on a folder only cancels an exclude above it.
 pub type Overrides = BTreeMap<String, Override>;
 
 #[derive(Debug)]
@@ -73,7 +74,10 @@ pub fn select<'a>(scan: &'a Scan, filters: &Filters, overrides: &'a Overrides) -
         .map(|entry| {
             let rule =
                 if entry.is_dir { entry.excluded.clone() } else { file_rule(entry, filters, &include, &exclude) };
-            let over = find_override(&entry.path, overrides);
+            // An include on an ancestor folder only cancels excludes above it: the rules stay in charge inside,
+            // so checking a folder never pulls in ignored, binary or secret files. An exact include beats the rule.
+            let over = find_override(&entry.path, overrides)
+                .filter(|(key, o)| **o == Override::Exclude || key.as_str() == entry.path);
             Decision {
                 entry,
                 included: over.map_or(rule.is_none(), |(_, o)| *o == Override::Include),

@@ -36,7 +36,7 @@ Most requests take `params.settings` (all fields optional):
 ```
 
 - `layer`: same keys as `.snapshot.toml` (see [config.md](config.md)), applied above the user config, the project config and the profile.
-- `overrides`: per-path decisions, highest priority.
+- `overrides`: per-path decisions, highest priority. `exclude` covers everything below the path; `include` on a file beats its rule, `include` on a folder only cancels an `exclude` above it (so checking a folder never pulls in ignored files).
 - `git`: `"changed"`, `"staged"` or `"untracked"`.
 - `only`: restrict to these paths (e.g. open editor tabs); combined with `git` as an intersection.
 

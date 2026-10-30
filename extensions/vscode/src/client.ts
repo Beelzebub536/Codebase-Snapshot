@@ -23,6 +23,8 @@ export class SnapshotClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly handlers = new Map<string, (params: any) => void>();
+  private readonly exitHandlers: (() => void)[] = [];
+  private exitError: Error | undefined;
 
   private constructor(
     private readonly proc: ChildProcess,
@@ -30,8 +32,10 @@ export class SnapshotClient {
   ) {
     readline.createInterface({ input: proc.stdout! }).on("line", (line) => this.onLine(line));
     proc.stderr?.on("data", (d) => log(String(d).trimEnd()));
-    proc.on("exit", (code) => this.failAll(new Error(`snapshot-server exited (code ${code})`)));
-    proc.on("error", (e) => this.failAll(e));
+    proc.on("exit", (code) => this.close(new Error(`snapshot-server exited (code ${code})`)));
+    proc.on("error", (e) => this.close(e));
+    // Writing to a dead server raises EPIPE on stdin; unhandled, it would crash the extension host.
+    proc.stdin?.on("error", (e) => this.close(e));
   }
 
   /** Starts the server and completes the `initialize` handshake. */
@@ -53,6 +57,7 @@ export class SnapshotClient {
   /** Like `request`, but also returns the request id (for `cancel`). */
   send<T>(method: string, params: object): { id: number; result: Promise<T> } {
     const id = this.nextId++;
+    if (this.exitError) return { id, result: Promise.reject(this.exitError) };
     const result = new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
       this.proc.stdin!.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
@@ -62,6 +67,11 @@ export class SnapshotClient {
 
   onNotification(method: string, handler: (params: any) => void): void {
     this.handlers.set(method, handler);
+  }
+
+  /** Called once when the server process ends (crash, kill, or after `dispose`). */
+  onExit(handler: () => void): void {
+    this.exitHandlers.push(handler);
   }
 
   /** Closing stdin makes the server exit. */
@@ -88,6 +98,14 @@ export class SnapshotClient {
     } else if (msg.error) {
       this.log(`server error: ${msg.error.message}`);
     }
+  }
+
+  private close(error: Error): void {
+    if (!this.exitError) {
+      this.exitError = error;
+      for (const h of this.exitHandlers) h();
+    }
+    this.failAll(error);
   }
 
   private failAll(error: Error): void {

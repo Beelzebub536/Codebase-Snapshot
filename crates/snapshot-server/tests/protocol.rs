@@ -42,6 +42,12 @@ impl Server {
         stdin.flush().unwrap();
     }
 
+    fn send_bytes(&mut self, bytes: &[u8]) {
+        let stdin = self.stdin.as_mut().unwrap();
+        stdin.write_all(bytes).unwrap();
+        stdin.flush().unwrap();
+    }
+
     fn read(&mut self) -> Value {
         let mut line = String::new();
         assert!(self.out.read_line(&mut line).unwrap() > 0, "server closed stdout");
@@ -164,13 +170,21 @@ fn folder_partial_state() {
 
 #[test]
 fn folder_toggle_round_trip() {
+    // Rule-excluded files inside the folder: rechecking it must not pull them in.
     let t = fixture();
+    fs::write(t.path().join("src/.env"), "SECRET=1\n").unwrap();
+    fs::write(t.path().join("src/c.log"), "log\n").unwrap();
+    fs::write(t.path().join("src/d.bin"), b"a\x00b").unwrap();
     let mut s = Server::started();
     let before = children(&mut s, t.path(), "src", json!({}));
     let off = children(&mut s, t.path(), "src", json!({"overrides": {"src": "exclude"}}));
     assert!(off.as_array().unwrap().iter().all(|n| n["state"] == "unchecked"), "{off}");
-    let after = children(&mut s, t.path(), "src", json!({"overrides": {}}));
+    // What the extension's toggle() sends when the folder is checked again.
+    let after = children(&mut s, t.path(), "src", json!({"overrides": {"src": "include"}}));
     assert_eq!(before, after);
+    // A folder include must not widen "open tabs" / "changed files" either.
+    let tabs = s.result("count", json!({"root": t.path(), "settings": {"overrides": {"src": "include"}, "only": ["src/a.rs"]}}));
+    assert_eq!(tabs["files"], 1, "{tabs}");
 }
 
 #[test]
@@ -261,6 +275,7 @@ fn cancel_stops_generation() {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, "# comment\ndef f():\n    return 1\n".repeat(20)).unwrap();
     }
+    fs::write(t.path().join("codebase_snapshot.md"), "OLD").unwrap();
     let mut s = Server::started();
     let generate = json!({"jsonrpc": "2.0", "id": 100, "method": "generate", "params": {"root": t.path(), "settings": {}}});
     let cancel = json!({"jsonrpc": "2.0", "id": 101, "method": "cancel", "params": {"requestId": 100}});
@@ -274,7 +289,31 @@ fn cancel_stops_generation() {
     }
     let r = generate_reply.unwrap();
     assert_eq!(r["error"]["message"], "cancelled", "{r}");
-    assert!(!t.path().join("codebase_snapshot.md").exists());
+    // The previous snapshot survives a cancelled run, and no temporary file is left behind.
+    assert_eq!(fs::read_to_string(t.path().join("codebase_snapshot.md")).unwrap(), "OLD");
+    let leftovers: Vec<_> = fs::read_dir(t.path()).unwrap().flatten().filter(|e| e.path().is_file()).collect();
+    assert_eq!(leftovers.len(), 1, "{leftovers:?}");
+}
+
+#[test]
+fn generate_sees_files_created_after_listing() {
+    let t = fixture();
+    let mut s = Server::started();
+    children(&mut s, t.path(), "", json!({}));
+    fs::write(t.path().join("src/c.rs"), "fn c() {}\n").unwrap();
+    fs::remove_file(t.path().join("src/b.rs")).unwrap();
+    s.result("generate", json!({"root": t.path(), "settings": {}}));
+    let text = fs::read_to_string(t.path().join("codebase_snapshot.md")).unwrap();
+    assert!(text.contains("### `src/c.rs`") && !text.contains("b.rs"), "{text}");
+}
+
+#[test]
+fn invalid_utf8_line_gets_parse_error() {
+    let mut s = Server::started();
+    s.send_bytes(b"{\"id\":2,\"method\":\"x\xff\"}\n");
+    assert_eq!(s.read()["error"]["code"], -32700);
+    // still alive
+    s.result("refresh", json!({"root": "."}));
 }
 
 #[test]

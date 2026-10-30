@@ -4,7 +4,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
@@ -160,6 +161,8 @@ impl State {
     /// `count` and `generate` run on a worker thread so `cancel` can arrive; the worker sends the reply.
     fn start_job(&mut self, method: &str, p: &Value, id: Option<&Value>, out: &Out) -> Result<(), Error> {
         let id = id.cloned().ok_or_else(|| Error::new(-32600, format!("`{method}` needs an id")))?;
+        // Always from disk: the user may have saved, added or deleted files since the tree was listed.
+        self.refresh(p)?;
         let mut ctx = self.prepare(p)?;
         let output = (method == "generate").then(|| {
             p.get("output").and_then(Value::as_str).map(PathBuf::from).unwrap_or_else(|| {
@@ -183,7 +186,8 @@ impl State {
         let (jobs, out) = (self.jobs.clone(), out.clone());
         self.workers.retain(|w| !w.is_finished());
         self.workers.push(std::thread::spawn(move || {
-            let result = run_job(&ctx, output.as_ref(), &control);
+            let result = catch_unwind(AssertUnwindSafe(|| run_job(&ctx, output.as_ref(), &control)))
+                .unwrap_or_else(|_| Err(Error::new(-32603, "internal error while generating")));
             jobs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
             out.reply(&id, result);
         }));
@@ -263,13 +267,19 @@ fn run_job(ctx: &Ctx, output: Option<&PathBuf>, control: &Control) -> Result<Val
     let summary = match output {
         None => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut std::io::sink(), control),
         Some(path) => {
-            let file = File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            // Write beside the target and rename on success: a cancelled or failed run keeps the previous snapshot,
+            // and two runs on the same output never delete each other's file.
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let name = path.file_name().map_or_else(|| "snapshot".into(), |n| n.to_string_lossy().into_owned());
+            let tmp = path.with_file_name(format!("{name}.{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            let file = File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
             let mut writer = BufWriter::new(file);
             let result = generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut writer, control)
                 .and_then(|s| std::io::Write::flush(&mut writer).map(|_| s));
+            drop(writer);
+            let result = result.and_then(|s| std::fs::rename(&tmp, path).map(|_| s));
             if result.is_err() {
-                drop(writer);
-                let _ = std::fs::remove_file(path); // no half-written snapshot left behind
+                let _ = std::fs::remove_file(&tmp);
             }
             result
         }

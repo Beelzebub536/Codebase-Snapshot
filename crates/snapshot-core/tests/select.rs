@@ -143,3 +143,35 @@ fn bad_glob_is_error() {
     let f = Filters { exclude_globs: vec!["a/[b".into()], ..Filters::default() };
     assert!(select(&scan_of(&t), &f, &Overrides::new()).is_err());
 }
+
+#[test]
+fn inherited_include_leaves_rules_in_charge() {
+    let t = fixture(&[
+        (".gitignore", b"*.log"),
+        ("src/a.rs", b""),
+        ("src/y.log", b""),
+        ("src/x.bin", b"a\x00b"),
+        ("src/sub/z.rs", b""),
+        ("w.rs", b""),
+    ]);
+    let s = scan_of(&t);
+    let get = |o: &Overrides, f: &Filters, path: &str| {
+        let d = select(&s, f, o).unwrap();
+        let d = find(&d, path);
+        (d.included, d.overridden_by.map(str::to_string))
+    };
+    let folder: Overrides = [("src".to_string(), Override::Include)].into();
+    assert_eq!(get(&folder, &Filters::default(), "src/a.rs"), (true, None));
+    assert_eq!(get(&folder, &Filters::default(), "src/y.log"), (false, None));
+    assert_eq!(get(&folder, &Filters::default(), "src/x.bin"), (false, None));
+    // nor does it widen a git / open-tabs restriction
+    let only = Filters { only: Some(["w.rs".to_string()].into()), ..Filters::default() };
+    assert_eq!(get(&folder, &only, "src/a.rs"), (false, None));
+    // an include on the exact path still beats the rule
+    let exact: Overrides = [("src/y.log".to_string(), Override::Include)].into();
+    assert_eq!(get(&exact, &Filters::default(), "src/y.log"), (true, Some("src/y.log".into())));
+    // a nested folder include cancels a folder exclude above it
+    let nested: Overrides = [("src".to_string(), Override::Exclude), ("src/sub".to_string(), Override::Include)].into();
+    assert_eq!(get(&nested, &Filters::default(), "src/sub/z.rs"), (true, None));
+    assert_eq!(get(&nested, &Filters::default(), "src/a.rs"), (false, Some("src".into())));
+}

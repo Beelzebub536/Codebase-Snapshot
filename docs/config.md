@@ -36,7 +36,7 @@ Unknown keys print a warning and are ignored. A key with the wrong type is an er
 | `what_changed` | bool | `false` | Markdown: "What changed" placeholder after each file |
 | `model` | string | `"gpt-4o"` | Model for token counts (see `[models]`) |
 | **`[overrides]`** | | | |
-| `include` | list of paths | `[]` | Always include these files/folders |
+| `include` | list of paths | `[]` | A file listed here is included even if a rule excludes it. A folder listed here only cancels an `exclude` above it; the rules still decide what inside it is included |
 | `exclude` | list of paths | `[]` | Always exclude these; wins over `include` for the same path |
 | **`[models.NAME]`** | | | Add or change a model |
 | `context_window` | integer | | Tokens |

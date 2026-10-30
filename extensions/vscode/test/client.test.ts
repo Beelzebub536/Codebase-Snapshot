@@ -66,3 +66,13 @@ test("missing binary message names the path it looked for", () => {
   const ok = resolveServerPath("C:/custom/server.exe", "/ext", "win32", (p) => p === "C:/custom/server.exe");
   assert.deepEqual(ok, { path: "C:/custom/server.exe" });
 });
+
+test("requests after the server exited reject at once and onExit fires", { timeout: 5000 }, async () => {
+  const proc = spawn(process.execPath, ["-e", "process.stdin.once('data', () => process.exit(3))"]);
+  const client = SnapshotClient.attach(proc, () => {});
+  let exited = false;
+  client.onExit(() => (exited = true));
+  await assert.rejects(client.request("count", {}), /exited/);
+  assert.ok(exited);
+  await assert.rejects(client.request("models", {}), /exited/);
+});

@@ -32,3 +32,4 @@ Release gate for v1 is a reduced version of spec section 9: golden-file tests, t
 | 2026-10-31 | Total tokens = sum of per-block counts (header, each file, separators, footer) | Exact per block for exact models; BPE merges across block boundaries are not counted, so the total can differ from counting the whole file by a few tokens. |
 | 2026-10-31 | Comment stripping falls back to the unchanged file on any parse error | Some valid code is rejected by a grammar (e.g. bare `&` in JSX text); those files keep their comments, with a warning. |
 | 2026-10-31 | `[overrides]`: exclude wins when a path is listed in both lists | Safer default. |
+| 2026-10-31 | `include` overrides apply to the exact path only; on a folder they only cancel an `exclude` above it | Rechecking a folder in the tree (or `[overrides] include = ["src"]`) must not pull in `.env`, binaries or gitignored files, nor widen git / open-tabs mode. To include a rule-excluded file, list that file. |

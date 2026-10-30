@@ -53,13 +53,19 @@ impl Out {
 fn main() {
     let out = Out(Arc::new(Mutex::new(io::stdout())));
     let mut state = handlers::State::default();
-    // Ends when the parent closes stdin: no orphan servers.
-    for line in io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        if line.trim().is_empty() {
+    let mut stdin = io::stdin().lock();
+    let mut buf = Vec::new();
+    // Ends when the parent closes stdin: no orphan servers. Bytes, not lines: invalid UTF-8 gets -32700, not an exit.
+    loop {
+        buf.clear();
+        if !matches!(stdin.read_until(b'\n', &mut buf), Ok(n) if n > 0) {
+            break;
+        }
+        let line = buf.trim_ascii();
+        if line.is_empty() {
             continue;
         }
-        let msg: Value = match serde_json::from_str(&line) {
+        let msg: Value = match serde_json::from_slice(line) {
             Ok(v) => v,
             Err(e) => {
                 out.reply(&Value::Null, Err(Error::new(-32700, format!("parse error: {e}"))));
