@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use snapshot_core::config::{Layer, load, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
-use snapshot_core::tokens::Model;
+use snapshot_core::tokens::{Model, model_names};
 use snapshot_core::{
     Control, Filters, Options, Override, Overrides, Scan, ScanOptions, Summary, explain, generate_with, relative_to, scan, select,
 };
@@ -49,6 +49,7 @@ impl State {
             "refresh" => self.refresh(p),
             "children" => self.children(p),
             "explain" => self.explain(p),
+            "models" => self.models(p),
             "cancel" => self.cancel(p),
             "count" | "generate" => match self.start_job(method, p, id, out) {
                 Ok(()) => return None,
@@ -132,6 +133,14 @@ impl State {
         }))
     }
 
+    /// Model names for a picker: built-in plus any defined in config or the settings layer.
+    fn models(&mut self, p: &Value) -> Result<Value, Error> {
+        let root = absolute(str_param(p, "root")?)?;
+        let (base, _) = load(&root, user_config_dir().as_deref(), None)?;
+        let layer = settings_layer(p.get("settings").unwrap_or(&Value::Null))?;
+        Ok(json!(model_names(&base.merge(layer).models)))
+    }
+
     fn cancel(&mut self, p: &Value) -> Result<Value, Error> {
         let id = p.get("requestId").map(Value::to_string).unwrap_or_default();
         if let Some(control) = self.jobs.lock().unwrap_or_else(|e| e.into_inner()).get(&id) {
@@ -175,10 +184,7 @@ impl State {
     fn prepare(&mut self, p: &Value) -> Result<Ctx, Error> {
         let root = absolute(str_param(p, "root")?)?;
         let settings = p.get("settings").cloned().unwrap_or_else(|| json!({}));
-        let layer: Layer = match settings.get("layer") {
-            Some(l) => serde_json::from_value(l.clone()).map_err(|e| format!("settings.layer: {e}"))?,
-            None => Layer::default(),
-        };
+        let layer = settings_layer(&settings)?;
         let profile = settings.get("profile").and_then(Value::as_str);
         let (base, _warnings) = load(&root, user_config_dir().as_deref(), profile)?;
         let r = resolve(base.merge(layer))?;
@@ -221,6 +227,13 @@ impl State {
         let s = Arc::new(scan(&root, opts).map_err(|e| e.to_string())?);
         self.scans.push((root, opts.clone(), s.clone()));
         Ok(s)
+    }
+}
+
+fn settings_layer(settings: &Value) -> Result<Layer, Error> {
+    match settings.get("layer") {
+        Some(l) => Ok(serde_json::from_value(l.clone()).map_err(|e| format!("settings.layer: {e}"))?),
+        None => Ok(Layer::default()),
     }
 }
 

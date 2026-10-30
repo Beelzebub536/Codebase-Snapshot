@@ -276,3 +276,13 @@ fn cancel_stops_generation() {
     assert_eq!(r["error"]["message"], "cancelled", "{r}");
     assert!(!t.path().join("codebase_snapshot.md").exists());
 }
+
+#[test]
+fn models_include_config_models() {
+    let t = fixture();
+    fs::write(t.path().join(".snapshot.toml"), "[models.mine]\ncontext_window = 1000\ntokenizer = \"estimate\"\nchars_per_token = 4.0\n").unwrap();
+    let mut s = Server::started();
+    let names = s.result("models", json!({"root": t.path(), "settings": {}}));
+    let names: Vec<&str> = names.as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(names.contains(&"gpt-4o") && names.contains(&"mine"), "{names:?}");
+}
