@@ -5,8 +5,10 @@ pub mod defaults;
 mod ignore_rules;
 pub mod reason;
 pub mod scan;
+pub mod select;
 
 pub use reason::{Reason, Warning};
 pub use scan::{Entry, Scan, ScanOptions, scan};
+pub use select::{Decision, Filters, Override, Overrides, explain, select};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
