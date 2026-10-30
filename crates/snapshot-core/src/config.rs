@@ -127,7 +127,12 @@ pub fn load(root: &Path, user_dir: Option<&Path>, profile: Option<&str>) -> Resu
     let mut warnings = Vec::new();
     let mut merged = Layer::default();
     for path in [user_dir.map(|d| d.join("config.toml")), Some(root.join(PROJECT_FILE))].into_iter().flatten() {
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        // Missing is fine; unreadable (permissions, UTF-16 from Notepad) must not be silently ignored.
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("{}: {e} (config files must be UTF-8)", path.display())),
+        };
         let (layer, w) = parse(&text, &path.display().to_string())?;
         warnings.extend(w);
         merged = merged.merge(layer);

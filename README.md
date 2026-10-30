@@ -34,7 +34,7 @@ heaviest:
 
 `-m, --model NAME` picks the model (`gpt-4o`, `gpt-4.1`, `gpt-4` are counted exactly; `claude`, `gemini`, `deepseek`, `llama` are labelled estimates `~`). `--json` prints the same summary as JSON for scripts and CI. `--what-changed` adds a "What changed" placeholder after each file. `--completions bash|zsh|fish|powershell|elvish` prints a shell completion script.
 
-Settings can live in `.snapshot.toml` (per project) and a per-user config, with named profiles (`--profile NAME`); flags override both. See [docs/config.md](docs/config.md).
+Settings can live in `.snapshot.toml` (per project) and a per-user config, with named profiles (`--profile NAME`); flags override both, and `--set KEY=VALUE` can set or switch off any config key (e.g. `--set output.keep_comments=false`). See [docs/config.md](docs/config.md).
 
 Output options:
 

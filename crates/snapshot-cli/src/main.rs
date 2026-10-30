@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{ArgGroup, CommandFactory, Parser};
-use snapshot_core::config::{Layer, load, resolve, user_config_dir};
+use snapshot_core::config::{Layer, load, parse, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
 use snapshot_core::tokens::Model;
 use snapshot_core::{Decision, Override, Summary, explain, generate, scan, select};
@@ -99,6 +99,9 @@ struct Args {
     /// Exclude dot-files and dot-folders
     #[arg(long)]
     no_hidden: bool,
+    /// Set any config key, highest priority; TOML value, e.g. output.keep_comments=false or output.format="xml". Repeatable
+    #[arg(long = "set", value_name = "KEY=VALUE")]
+    set: Vec<String>,
     /// Print a shell completion script and exit
     #[arg(long, value_name = "SHELL")]
     completions: Option<clap_complete::Shell>,
@@ -121,7 +124,14 @@ fn run(args: Args) -> Result<(), String> {
     }
     let (layer, warnings) = load(&args.path, user_config_dir().as_deref(), args.profile.as_deref())?;
     print_warnings(&warnings);
-    let r = resolve(layer.merge(cli_layer(&args)))?;
+    let mut layer = layer.merge(cli_layer(&args));
+    if !args.set.is_empty() {
+        // Each KEY=VALUE is a TOML dotted-key line, so --set can also turn off what a config file turned on.
+        let (set, warnings) = parse(&args.set.join("\n"), "--set")?;
+        print_warnings(&warnings);
+        layer = layer.merge(set);
+    }
+    let r = resolve(layer)?;
     let mut filters = r.filters;
     if let Some(mode) = git_mode(&args) {
         filters.only = Some(changed_files(&args.path, &mode)?);

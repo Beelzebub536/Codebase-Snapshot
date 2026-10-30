@@ -6,7 +6,7 @@ snapshot reads settings from up to two TOML files, then a profile, then command-
 2. user config: `<config dir>/snapshot/config.toml` (Windows `%APPDATA%\snapshot\config.toml`, macOS `~/Library/Application Support/snapshot/config.toml`, Linux `~/.config/snapshot/config.toml`; the `SNAPSHOT_CONFIG_DIR` environment variable replaces the folder)
 3. project config: `.snapshot.toml` in the project folder (meant to be committed and shared)
 4. the profile chosen with `--profile NAME` (from either file; the project's wins on a name clash)
-5. command-line flags
+5. command-line flags, then `--set KEY=VALUE` (any key below, TOML value: `--set output.keep_comments=false`, `--set output.format=\"xml\"`)
 6. `[overrides]` per-path include/exclude (always decide over every rule)
 
 Unknown keys print a warning and are ignored. A key with the wrong type is an error that names the file, key and line.

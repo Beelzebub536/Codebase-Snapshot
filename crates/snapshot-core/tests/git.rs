@@ -141,3 +141,67 @@ fn only_filter_in_select() {
     assert_eq!(b.rule, Some(Reason::NotChanged));
     assert!(d.iter().find(|d| d.entry.path == "a.rs").unwrap().included);
 }
+
+/// A repo's own config must not make snapshot run commands (spec: no execution of project code).
+#[test]
+fn repo_config_cannot_run_commands() {
+    if !git_available() {
+        return;
+    }
+    let t = repo(&[("a.txt", b"a"), (".gitattributes", b"*.txt filter=evil\n")]);
+    let p = t.path();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "c1"]);
+    let marker = |n: &str| p.join(n).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+    git(p, &["config", "core.fsmonitor", &format!("touch '{}'; echo", marker("pwned-fsmonitor"))]);
+    git(p, &["config", "filter.evil.clean", &format!("touch '{}'; cat", marker("pwned-filter"))]);
+    write(p, "a.txt", "changed");
+    changed_files(p, &GitMode::Changed).unwrap();
+    changed_files(p, &GitMode::Since("HEAD".into())).unwrap();
+    assert!(!p.join("pwned-fsmonitor").exists(), "core.fsmonitor ran");
+    assert!(!p.join("pwned-filter").exists(), "filter clean command ran");
+}
+
+#[test]
+fn renames_do_not_swallow_entries() {
+    if !git_available() {
+        return;
+    }
+    let t = repo(&[("ab", b"ab"), ("zz.txt", b"z")]);
+    let p = t.path();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "c1"]);
+    git(p, &["mv", "ab", "a1.txt"]);
+    write(p, "b.txt", "b");
+    git(p, &["add", "b.txt"]);
+    assert_eq!(changed_files(p, &GitMode::Staged).unwrap(), set(&["a1.txt", "b.txt"]));
+}
+
+#[test]
+fn worktree_rename_takes_new_path_only() {
+    if !git_available() {
+        return;
+    }
+    let t = repo(&[("xx/keep.txt", b"k"), ("old.txt", b"o")]);
+    let p = t.path();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "c1"]);
+    std::fs::rename(p.join("old.txt"), p.join("new.txt")).unwrap();
+    git(p, &["add", "-N", "new.txt"]);
+    assert_eq!(changed_files(p, &GitMode::Changed).unwrap(), set(&["new.txt"]));
+}
+
+#[test]
+fn since_ignores_diff_relative() {
+    if !git_available() {
+        return;
+    }
+    let t = repo(&[("sub/x.rs", b"x")]);
+    let p = t.path();
+    git(p, &["add", "-A"]);
+    git(p, &["commit", "-qm", "c1"]);
+    git(p, &["config", "diff.relative", "true"]);
+    write(p, "sub/x.rs", "x2");
+    git(p, &["commit", "-qam", "c2"]);
+    assert_eq!(changed_files(&p.join("sub"), &GitMode::Since("HEAD~1".into())).unwrap(), set(&["x.rs"]));
+}

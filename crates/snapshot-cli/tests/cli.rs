@@ -220,3 +220,21 @@ fn error_path_printed_once() {
     let err = stderr(&run(&root, &[]));
     assert_eq!(err.matches("a.log").count(), 1, "{err}");
 }
+
+#[test]
+fn set_flag_turns_config_boolean_off() {
+    let t = fixture();
+    fs::write(t.path().join("src/main.rs"), "// hello\nfn main() {}\n").unwrap();
+    fs::write(t.path().join(".snapshot.toml"), "[output]\nkeep_comments = true\n").unwrap();
+    assert!(stdout(&run(t.path(), &["--stdout"])).contains("// hello"));
+    let out = stdout(&run(t.path(), &["--stdout", "--set", "output.keep_comments=false"]));
+    assert!(out.contains("fn main()") && !out.contains("// hello"), "{out}");
+}
+
+#[test]
+fn bad_set_value_is_clear() {
+    let t = fixture();
+    let o = run(t.path(), &["--set", "output.keep_comments=maybe"]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(stderr(&o).contains("--set"), "{}", stderr(&o));
+}

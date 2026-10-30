@@ -85,3 +85,10 @@ fn bad_enum_value_is_clear() {
     let e = resolve(layer("[output]\nformat = \"pdf\"\n")).unwrap_err();
     assert!(e.contains("output.format") && e.contains("md, xml, txt or json"), "{e}");
 }
+
+#[test]
+fn unreadable_config_is_an_error() {
+    let project = fixture(&[(".snapshot.toml", &[0xFF, 0xFE, b'v', 0, b'=', 0])]);
+    let e = load(project.path(), None, None).unwrap_err();
+    assert!(e.contains(".snapshot.toml"), "{e}");
+}
