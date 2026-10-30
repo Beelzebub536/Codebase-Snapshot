@@ -273,7 +273,7 @@ fn print_list(decisions: &[Decision]) {
     // Included folders are implied by their files; excluded folders stand for everything inside.
     for d in decisions.iter().filter(|d| !d.entry.is_dir || !d.included) {
         let slash = if d.entry.is_dir { "/" } else { "" };
-        let why = why(d);
+        let why = d.why();
         let why = if why.is_empty() { why } else { format!("  {why}") };
         println!("{}  {}{slash}{why}", status(d), d.entry.path);
         if d.included { included += 1 } else { excluded += 1 }
@@ -286,12 +286,12 @@ fn print_explain(decisions: &[Decision], path: &str) -> Result<(), String> {
     let path = path.replace('\\', "/");
     let path = path.trim_end_matches('/');
     if d.entry.path == path {
-        match why(d) {
+        match d.why() {
             why if why.is_empty() => println!("{path}: {}", status(d)),
             why => println!("{path}: {}: {why}", status(d)),
         }
     } else {
-        println!("{path}: excluded: inside {}/, {}", d.entry.path, why(d));
+        println!("{path}: excluded: inside {}/, {}", d.entry.path, d.why());
     }
     Ok(())
 }
@@ -300,11 +300,3 @@ fn status(d: &Decision) -> &'static str {
     if d.included { "included" } else { "excluded" }
 }
 
-fn why(d: &Decision) -> String {
-    match (d.overridden_by, &d.rule) {
-        (Some(key), Some(rule)) => format!("user override on {key} (rule: {rule})"),
-        (Some(key), None) => format!("user override on {key}"),
-        (None, Some(rule)) => rule.to_string(),
-        (None, None) => String::new(),
-    }
-}

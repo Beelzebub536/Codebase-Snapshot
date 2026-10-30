@@ -1,0 +1,208 @@
+//! Scripted JSON-RPC client driving the real server binary.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+struct Server {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    out: BufReader<ChildStdout>,
+    next_id: u64,
+    /// Notifications seen while waiting for responses.
+    notes: Vec<Value>,
+}
+
+impl Server {
+    fn start() -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_snapshot-server"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take();
+        let out = BufReader::new(child.stdout.take().unwrap());
+        Server { child, stdin, out, next_id: 1, notes: Vec::new() }
+    }
+
+    fn started() -> Self {
+        let mut s = Self::start();
+        let r = s.request("initialize", json!({"protocolVersion": 1}));
+        assert_eq!(r["result"]["protocolVersion"], 1, "{r}");
+        s
+    }
+
+    fn send_raw(&mut self, line: &str) {
+        let stdin = self.stdin.as_mut().unwrap();
+        writeln!(stdin, "{line}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    fn read(&mut self) -> Value {
+        let mut line = String::new();
+        assert!(self.out.read_line(&mut line).unwrap() > 0, "server closed stdout");
+        serde_json::from_str(&line).unwrap()
+    }
+
+    /// Sends a request and returns its response (result or error), collecting notifications on the way.
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.send_raw(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string());
+        loop {
+            let msg = self.read();
+            if msg.get("id") == Some(&json!(id)) {
+                return msg;
+            }
+            self.notes.push(msg);
+        }
+    }
+
+    fn result(&mut self, method: &str, params: Value) -> Value {
+        let r = self.request(method, params);
+        assert!(r.get("error").is_none(), "{method}: {r}");
+        r["result"].clone()
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+    }
+}
+
+fn fixture() -> tempfile::TempDir {
+    let t = tempfile::tempdir().unwrap();
+    for (path, text) in [
+        ("src/a.rs", "fn a() {}\n"),
+        ("src/b.rs", "fn b() {}\n"),
+        ("node_modules/x.js", "x\n"),
+        ("a.log", "log\n"),
+        (".gitignore", "*.log\n"),
+    ] {
+        let p = t.path().join(path);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, text).unwrap();
+    }
+    t
+}
+
+fn node<'a>(children: &'a Value, name: &str) -> &'a Value {
+    children.as_array().unwrap().iter().find(|n| n["name"] == name).unwrap_or_else(|| panic!("no {name} in {children}"))
+}
+
+fn children(s: &mut Server, root: &std::path::Path, path: &str, settings: Value) -> Value {
+    s.result("children", json!({"root": root, "path": path, "settings": settings}))
+}
+
+#[test]
+fn initialize_reports_version() {
+    let mut s = Server::start();
+    let r = s.result("initialize", json!({"protocolVersion": 1}));
+    assert_eq!(r["protocolVersion"], 1);
+    assert_eq!(r["serverVersion"], env!("CARGO_PKG_VERSION"));
+}
+
+#[test]
+fn wrong_protocol_version() {
+    let mut s = Server::start();
+    let r = s.request("initialize", json!({"protocolVersion": 99}));
+    assert_eq!(r["error"]["code"], -32001, "{r}");
+    assert!(r["error"]["message"].as_str().unwrap().contains("99"));
+}
+
+#[test]
+fn requires_initialize() {
+    let mut s = Server::start();
+    let r = s.request("children", json!({"root": ".", "path": ""}));
+    assert_eq!(r["error"]["code"], -32002, "{r}");
+}
+
+#[test]
+fn malformed_line_gets_parse_error() {
+    let mut s = Server::started();
+    s.send_raw("{not json");
+    let r = s.read();
+    assert_eq!(r["error"]["code"], -32700, "{r}");
+    assert_eq!(r["id"], Value::Null);
+    // still alive
+    s.result("refresh", json!({"root": "."}));
+}
+
+#[test]
+fn unknown_method() {
+    let mut s = Server::started();
+    assert_eq!(s.request("nope", json!({}))["error"]["code"], -32601);
+}
+
+#[test]
+fn children_root_level() {
+    let t = fixture();
+    let mut s = Server::started();
+    let c = children(&mut s, t.path(), "", json!({}));
+    let nm = node(&c, "node_modules");
+    assert_eq!(nm["isDir"], true);
+    assert_eq!(nm["state"], "unchecked");
+    assert_eq!(nm["reason"], "default ignore (`node_modules/`)");
+    assert_eq!(node(&c, "src")["state"], "checked");
+    assert_eq!(node(&c, "a.log")["state"], "unchecked");
+    let src = children(&mut s, t.path(), "src", json!({}));
+    assert_eq!(node(&src, "a.rs")["path"], "src/a.rs");
+}
+
+#[test]
+fn folder_partial_state() {
+    let t = fixture();
+    let mut s = Server::started();
+    let c = children(&mut s, t.path(), "", json!({"overrides": {"src/b.rs": "exclude"}}));
+    assert_eq!(node(&c, "src")["state"], "partial");
+}
+
+#[test]
+fn folder_toggle_round_trip() {
+    let t = fixture();
+    let mut s = Server::started();
+    let before = children(&mut s, t.path(), "src", json!({}));
+    let off = children(&mut s, t.path(), "src", json!({"overrides": {"src": "exclude"}}));
+    assert!(off.as_array().unwrap().iter().all(|n| n["state"] == "unchecked"), "{off}");
+    let after = children(&mut s, t.path(), "src", json!({"overrides": {}}));
+    assert_eq!(before, after);
+}
+
+#[test]
+fn explain_matches_cli_reason() {
+    let t = fixture();
+    let mut s = Server::started();
+    let e = s.result("explain", json!({"root": t.path(), "path": "a.log", "settings": {}}));
+    assert_eq!(e["included"], false);
+    assert_eq!(e["reason"], "ignored by .gitignore (`*.log`)");
+    let e = s.result("explain", json!({"root": t.path(), "path": "node_modules/x.js", "settings": {}}));
+    assert_eq!(e["inside"], "node_modules");
+}
+
+#[test]
+fn settings_layer_applies() {
+    let t = fixture();
+    let mut s = Server::started();
+    let c = children(&mut s, t.path(), "src", json!({"layer": {"filters": {"disabled_extensions": ["rs"]}}}));
+    assert_eq!(node(&c, "a.rs")["state"], "unchecked");
+    assert_eq!(node(&c, "a.rs")["reason"], "extension .rs is off");
+}
+
+#[test]
+fn exits_when_stdin_closes() {
+    let mut s = Server::started();
+    drop(s.stdin.take());
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        if s.child.try_wait().unwrap().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("server still running 5 s after stdin closed");
+}

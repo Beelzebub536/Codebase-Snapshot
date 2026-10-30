@@ -14,7 +14,7 @@ use crate::{Reason, Warning};
 
 const SNIFF_BYTES: u64 = 8000;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanOptions {
     /// Read `.gitignore` and `.snapshotignore` files.
     pub use_ignore_files: bool,

@@ -51,6 +51,18 @@ pub struct Decision<'a> {
     pub overridden_by: Option<&'a str>,
 }
 
+impl Decision<'_> {
+    /// Why it is in or out, for people: the rule, the override, or "" when the rules include it.
+    pub fn why(&self) -> String {
+        match (self.overridden_by, &self.rule) {
+            (Some(key), Some(rule)) => format!("user override on {key} (rule: {rule})"),
+            (Some(key), None) => format!("user override on {key}"),
+            (None, Some(rule)) => rule.to_string(),
+            (None, None) => String::new(),
+        }
+    }
+}
+
 /// One decision per scan entry, in scan order. Errors only on an invalid glob.
 pub fn select<'a>(scan: &'a Scan, filters: &Filters, overrides: &'a Overrides) -> Result<Vec<Decision<'a>>, globset::Error> {
     let include = glob_set(&filters.include_globs)?;
