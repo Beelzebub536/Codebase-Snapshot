@@ -118,7 +118,16 @@ fn is_docstring(node: Node) -> bool {
     while let Some(p) = prev.filter(|p| p.kind() == "comment") {
         prev = p.prev_named_sibling();
     }
+    // A docstring that is a block's only statement must stay: removing it leaves an empty body,
+    // which tree-sitter accepts but Python does not.
+    let mut next = node.next_named_sibling();
+    while let Some(n) = next.filter(|n| n.kind() == "comment") {
+        next = n.next_named_sibling();
+    }
     let Some(parent) = node.parent() else { return false };
+    if parent.kind() == "block" && next.is_none() {
+        return false;
+    }
     prev.is_none()
         && (parent.kind() == "module"
             || (parent.kind() == "block"

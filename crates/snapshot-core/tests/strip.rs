@@ -67,3 +67,11 @@ fn comment_text_inside_attribute_value_kept() {
     let src = "<p title=\"<!-- x -->\">Hi</p>\n";
     assert_eq!(strip_comments(src, "html", false), Ok(src.to_string()));
 }
+
+#[test]
+fn docstring_that_is_the_whole_body_is_kept() {
+    let src = "class E(Exception):\n    \"\"\"doc\"\"\"\n\nx = 1\n";
+    assert_eq!(strip_comments(src, "python", true), Ok(src.to_string()));
+    let src = "def f():\n    \"\"\"doc\"\"\"  # c\n";
+    assert_eq!(strip_comments(src, "python", true), Ok("def f():\n    \"\"\"doc\"\"\"\n".to_string()));
+}

@@ -115,11 +115,8 @@ fn run(args: Args) -> Result<(), String> {
 
     // shortcut: no user overrides from the CLI yet besides our own output file, Phase 3 loads them from .snapshot.toml
     let mut overrides = Overrides::new();
-    if let Some(out) = &output
-        && let Ok(abs) = std::path::absolute(out)
-        && let Ok(rel) = abs.strip_prefix(&scan.root)
-    {
-        overrides.insert(rel.to_string_lossy().replace('\\', "/"), Override::Exclude);
+    if let Some(rel) = output.as_deref().and_then(|out| relative_to(&scan.root, out)) {
+        overrides.insert(rel, Override::Exclude);
     }
     let decisions = select(&scan, &filters, &overrides).map_err(|e| e.to_string())?;
     if let Some(path) = &args.explain {
@@ -160,6 +157,17 @@ fn run(args: Args) -> Result<(), String> {
         eprintln!("wrote {} ({} files, {} lines, {} bytes)", path.display(), summary.files, summary.lines, summary.bytes);
     }
     Ok(())
+}
+
+/// `path` relative to `root` ('/'-separated) if it lies inside it. Compares canonical paths, so letter case
+/// (Windows) and `..` segments (Unix) cannot hide the output file from its own input.
+fn relative_to(root: &std::path::Path, path: &std::path::Path) -> Option<String> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let path = std::fs::canonicalize(path).ok().or_else(|| {
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        Some(std::fs::canonicalize(parent).ok()?.join(path.file_name()?))
+    })?;
+    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
 }
 
 fn print_list(decisions: &[Decision]) {

@@ -125,3 +125,15 @@ fn keep_comments_flag() {
     assert!(!stdout(&run(t.path(), &["--stdout"])).contains("// hello"));
     assert!(stdout(&run(t.path(), &["--stdout", "--keep-comments"])).contains("// hello"));
 }
+
+#[cfg(windows)]
+#[test]
+fn output_file_excluded_when_path_case_differs() {
+    let t = fixture();
+    let shouted = t.path().to_str().unwrap().to_uppercase();
+    let target = format!("{shouted}/OUT.md");
+    run(t.path(), &["-o", &target]);
+    run(t.path(), &["-o", &target]);
+    let out = fs::read_to_string(&target).unwrap();
+    assert!(!out.to_lowercase().contains("### `out.md`"), "{out}");
+}
