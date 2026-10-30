@@ -8,6 +8,7 @@ pub mod reason;
 pub mod scan;
 pub mod select;
 pub mod strip;
+pub mod transform;
 
 pub use reason::{Reason, Warning};
 pub use scan::{Entry, Scan, ScanOptions, scan};
