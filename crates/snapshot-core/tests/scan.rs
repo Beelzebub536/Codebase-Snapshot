@@ -1,0 +1,107 @@
+mod common;
+
+use common::fixture;
+use snapshot_core::{Entry, Reason, ScanOptions, scan};
+
+fn entry<'a>(entries: &'a [Entry], path: &str) -> &'a Entry {
+    entries.iter().find(|e| e.path == path).unwrap_or_else(|| panic!("no entry {path}"))
+}
+
+#[test]
+fn lists_files_sorted_with_relative_slash_paths() {
+    let t = fixture(&[("a/b.rs", b""), ("a/a.rs", b""), ("z.rs", b"")]);
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    let paths: Vec<_> = s.entries.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths, ["a", "a/a.rs", "a/b.rs", "z.rs"]);
+    assert!(s.entries[0].is_dir);
+}
+
+#[test]
+fn ignored_dir_is_pruned_and_explained() {
+    let t = fixture(&[("node_modules/x/y.js", b""), ("main.js", b"")]);
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    let nm = entry(&s.entries, "node_modules");
+    assert!(nm.is_dir);
+    assert_eq!(nm.excluded, Some(Reason::DefaultIgnore { pattern: "node_modules/".into() }));
+    assert!(!s.entries.iter().any(|e| e.path.starts_with("node_modules/")));
+}
+
+#[test]
+fn dotfiles_included_by_default() {
+    let t = fixture(&[(".github/workflows/ci.yml", b""), (".env.example", b""), (".env", b"")]);
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert_eq!(entry(&s.entries, ".github/workflows/ci.yml").excluded, None);
+    assert_eq!(entry(&s.entries, ".env.example").excluded, None);
+    assert!(entry(&s.entries, ".env").excluded.is_some());
+}
+
+#[test]
+fn no_hidden_excludes_dotfiles() {
+    let t = fixture(&[(".github/ci.yml", b"")]);
+    let opts = ScanOptions { include_hidden: false, ..ScanOptions::default() };
+    let s = scan(t.path(), &opts).unwrap();
+    assert_eq!(entry(&s.entries, ".github").excluded, Some(Reason::Hidden));
+    assert!(!s.entries.iter().any(|e| e.path == ".github/ci.yml"));
+}
+
+#[test]
+fn use_ignore_files_false_ignores_gitignore() {
+    let t = fixture(&[(".gitignore", b"*.rs"), ("a.rs", b"")]);
+    let on = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert!(entry(&on.entries, "a.rs").excluded.is_some());
+    let opts = ScanOptions { use_ignore_files: false, ..ScanOptions::default() };
+    let off = scan(t.path(), &opts).unwrap();
+    assert_eq!(entry(&off.entries, "a.rs").excluded, None);
+}
+
+#[test]
+fn binary_and_language_filled() {
+    let t = fixture(&[("logo.png", b"\x89PNG\x00\x00"), ("main.rs", b"fn main() {}\n")]);
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert!(entry(&s.entries, "logo.png").binary);
+    let main = entry(&s.entries, "main.rs");
+    assert!(!main.binary);
+    assert_eq!(main.language, Some("rust"));
+    assert_eq!(main.size, 13);
+}
+
+#[test]
+fn root_errors() {
+    let t = fixture(&[("file.txt", b"")]);
+    assert!(scan(&t.path().join("missing"), &ScanOptions::default()).is_err());
+    assert!(scan(&t.path().join("file.txt"), &ScanOptions::default()).is_err());
+}
+
+#[test]
+fn deterministic() {
+    let t = fixture(&[("b/x.rs", b""), ("a.log", b""), ("c/", b""), ("A.rs", b"")]);
+    let key = |s: snapshot_core::Scan| -> Vec<_> { s.entries.into_iter().map(|e| (e.path, e.excluded)).collect() };
+    let first = key(scan(t.path(), &ScanOptions::default()).unwrap());
+    let second = key(scan(t.path(), &ScanOptions::default()).unwrap());
+    assert_eq!(first, second);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_not_followed() {
+    let t = fixture(&[("a.rs", b"")]);
+    std::os::unix::fs::symlink(".", t.path().join("loop")).unwrap();
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert_eq!(entry(&s.entries, "loop").excluded, Some(Reason::Symlink));
+}
+
+#[cfg(unix)]
+#[test]
+fn unreadable_dir_becomes_warning() {
+    use std::os::unix::fs::PermissionsExt;
+    let t = fixture(&[("secret/x.rs", b""), ("ok.rs", b"")]);
+    let secret = t.path().join("secret");
+    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read_dir(&secret).is_ok() {
+        return; // running as root: permissions are not enforced
+    }
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(s.warnings.iter().any(|w| w.path == "secret"));
+    assert!(s.entries.iter().any(|e| e.path == "ok.rs"));
+}
