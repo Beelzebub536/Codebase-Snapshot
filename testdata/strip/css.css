@@ -1,0 +1,8 @@
+/* Header comment */
+body {
+  color: red; /* end of line */
+  background: url("/*not-a-comment*/.png");
+}
+/* Block
+   comment */
+a::after { content: "/* not a comment */"; }

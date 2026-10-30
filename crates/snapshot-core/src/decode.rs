@@ -20,7 +20,7 @@ pub fn decode(bytes: &[u8]) -> (String, Option<&'static str>) {
 }
 
 fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> String {
-    let units = bytes.chunks_exact(2).map(|c| unit([c[0], c[1]]));
+    let units = bytes.as_chunks::<2>().0.iter().map(|&c| unit(c));
     char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect()
 }
 
