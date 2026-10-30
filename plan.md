@@ -8,7 +8,7 @@ What is being built, in what order, and where each phase's detailed plan lives. 
 | 1 | Scan, ignore rules, select, `--list` / `--explain` | done, reviewed, fixed | [docs/plans/phase-1.md](docs/plans/phase-1.md) |
 | 2 | Decode, strip comments (tree-sitter), transform, 4 output formats, writer | done, reviewed, fixed | [docs/plans/phase-2.md](docs/plans/phase-2.md) |
 | 3 | Token counts, git changed-files mode, `.snapshot.toml` + profiles | done, reviewed, fixed | [docs/plans/phase-3.md](docs/plans/phase-3.md) |
-| 4 | `snapshot-server` (JSON-RPC) + VS Code extension | **built; final review next** | [docs/plans/phase-4.md](docs/plans/phase-4.md) |
+| 4 | `snapshot-server` (JSON-RPC) + VS Code extension | done, reviewed, fixed | [docs/plans/phase-4.md](docs/plans/phase-4.md) |
 | next | Publish the extension (needs your publisher account), CI on macOS/Linux | | |
 | later | Python library, desktop app | | |
 
@@ -20,6 +20,7 @@ What is being built, in what order, and where each phase's detailed plan lives. 
 
 ## Open items carried forward
 
-- Minor review findings from Phase 1: doubled path in some error messages; `--explain` through a symlinked folder; macOS case sensitivity differs from git (to document).
-- Unix-only tests (symlink loop, permission denied) run only once CI exists.
-- 100k-file performance not yet measured directly (42.5k entries: ~0.8 s, see [docs/benchmarks.md](docs/benchmarks.md)).
+- Minor review findings, not fixed yet: [docs/followups.md](docs/followups.md).
+- The extension's UI layer (tree, commands, status bar) is checked by hand only: see the QA checklist in [extensions/vscode/README.md](extensions/vscode/README.md).
+- Unix-only tests (symlink loop, permission denied) and macOS/Linux builds run only once CI exists.
+- Comment stripping on huge JavaScript trees is slower than the spec target ([docs/benchmarks.md](docs/benchmarks.md)).
