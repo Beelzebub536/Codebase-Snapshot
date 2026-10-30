@@ -75,13 +75,14 @@ impl IgnoreStack {
 
     fn load(&self, dir: &Path, name: &str, warnings: &mut Vec<Warning>) -> Option<Gitignore> {
         let path = dir.join(name);
-        if !path.is_file() {
-            return None;
-        }
+        let Ok(bytes) = std::fs::read(&path) else { return None };
         let mut b = builder(dir);
-        // Bad lines are reported; the good lines still apply.
-        if let Some(e) = b.add(&path) {
-            warnings.push(Warning { path: rel_path(&self.root, &path), message: e.to_string() });
+        // Line by line, lossily: one bad line (invalid glob or non-UTF-8 byte) must not drop the rest.
+        let text = String::from_utf8_lossy(&bytes);
+        for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+            if let Err(e) = b.add_line(Some(path.clone()), line) {
+                warnings.push(Warning { path: rel_path(&self.root, &path), message: format!("line {}: {e}", i + 1) });
+            }
         }
         match b.build() {
             Ok(gi) => Some(gi),

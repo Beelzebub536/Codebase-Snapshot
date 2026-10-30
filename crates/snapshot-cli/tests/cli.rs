@@ -69,3 +69,20 @@ fn version_flag() {
     let o = Command::new(env!("CARGO_BIN_EXE_snapshot")).arg("--version").output().unwrap();
     assert_eq!(stdout(&o), "snapshot 0.1.0\n");
 }
+
+#[test]
+fn relative_roots_apply_all_rules() {
+    let t = fixture();
+    fs::write(t.path().join("src/.gitignore"), "*.tmp\n").unwrap();
+    fs::write(t.path().join("src/a.tmp"), "").unwrap();
+    let bin = env!("CARGO_BIN_EXE_snapshot");
+    let inside = Command::new(bin).current_dir(t.path()).arg("--list").output().unwrap();
+    let parent = t.path().parent().unwrap();
+    let name = t.path().file_name().unwrap().to_str().unwrap();
+    let dotted = Command::new(bin).current_dir(parent).arg(format!("./{name}")).arg("--list").output().unwrap();
+    for o in [inside, dotted] {
+        let out = stdout(&o);
+        assert!(out.contains("excluded  src/a.tmp  ignored by src/.gitignore"), "{out}");
+        assert!(out.contains("excluded  node_modules/"), "{out}");
+    }
+}

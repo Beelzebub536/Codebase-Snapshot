@@ -105,3 +105,25 @@ fn unreadable_dir_becomes_warning() {
     assert!(s.warnings.iter().any(|w| w.path == "secret"));
     assert!(s.entries.iter().any(|e| e.path == "ok.rs"));
 }
+
+#[cfg(windows)]
+#[test]
+fn unreadable_dir_is_excluded_on_windows() {
+    let t = fixture(&[("secret/x.rs", b""), ("ok.rs", b"")]);
+    let secret = t.path().join("secret");
+    let user = std::env::var("USERNAME").unwrap();
+    let icacls = |args: &[&str]| std::process::Command::new("icacls").arg(&secret).args(args).output().unwrap();
+    assert!(icacls(&["/deny", &format!("{user}:(RD)")]).status.success());
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    icacls(&["/remove:d", &user]);
+    assert!(s.warnings.iter().any(|w| w.path == "secret"));
+    assert_eq!(entry(&s.entries, "secret").excluded, Some(Reason::Unreadable));
+    assert!(s.entries.iter().any(|e| e.path == "ok.rs"));
+}
+
+#[test]
+fn non_utf8_ignore_line_keeps_other_lines() {
+    let t = fixture(&[(".gitignore", b"# caf\xe9 notes\n*.tmp\n"), ("a.tmp", b"")]);
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert!(entry(&s.entries, "a.tmp").excluded.is_some());
+}

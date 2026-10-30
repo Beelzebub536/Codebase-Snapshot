@@ -50,6 +50,8 @@ pub struct Scan {
 
 /// Errors only when `root` is not a readable folder; everything below it becomes entries or warnings.
 pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
+    // Ignore matchers drop a leading "./" from their root while walked paths keep it; absolute paths agree.
+    let root = &std::path::absolute(root)?;
     if !root.metadata()?.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotADirectory, format!("{} is not a folder", root.display())));
     }
@@ -67,6 +69,10 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
             Ok(e) => e,
             Err(err) => {
                 let path = err.path().map(|p| rel_path(root, p)).unwrap_or_default();
+                // A folder we listed but cannot open: say so in its entry, not only in a warning.
+                if let Some(dir) = entries.iter_mut().rev().find(|e: &&mut Entry| e.is_dir && e.path == path) {
+                    dir.excluded = Some(Reason::Unreadable);
+                }
                 warnings.push(Warning { path, message: err.to_string() });
                 continue;
             }
