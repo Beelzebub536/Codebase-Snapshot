@@ -1,0 +1,12 @@
+[package]
+name = "snapshot-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "snapshot"
+path = "src/main.rs"
+
+[dependencies]
+snapshot-core = { path = "../snapshot-core" }
