@@ -141,6 +141,7 @@ fn run(args: Args) -> Result<(), String> {
         },
         format,
         tree: !args.no_tree,
+        what_changed: false,
     };
     let io_err = |e: io::Error| e.to_string();
     // The file is created only now, after every check that can fail.
@@ -148,7 +149,8 @@ fn run(args: Args) -> Result<(), String> {
         Some(path) => Box::new(File::create(path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => Box::new(io::stdout().lock()),
     });
-    let summary = generate(&scan, &decisions, &opts, &mut writer).map_err(io_err)?;
+    let model = snapshot_core::tokens::model(snapshot_core::tokens::DEFAULT_MODEL, &Default::default())?;
+    let summary = generate(&scan, &decisions, &opts, &model, &mut writer).map_err(io_err)?;
     writer.flush().map_err(io_err)?;
     for w in &summary.warnings {
         eprintln!("warning: {}: {}", w.path, w.message);

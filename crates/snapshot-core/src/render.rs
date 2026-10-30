@@ -96,15 +96,16 @@ pub fn write_header(out: &mut dyn Write, format: Format, tree: Option<&str>) -> 
     }
 }
 
-/// `content` is transformed text ending in '\n' (or empty). `first` matters only for JSON separators.
-pub fn write_file(
-    out: &mut dyn Write,
-    format: Format,
-    path: &str,
-    language: Option<&str>,
-    content: &str,
-    first: bool,
-) -> io::Result<()> {
+/// Markdown placeholder after each file in git mode (v3.2 parity).
+pub const WHAT_CHANGED: &str = "> **What changed:** <!-- describe the change -->\n\n";
+
+/// Bytes between two file blocks.
+pub fn separator(format: Format) -> &'static [u8] {
+    if format == Format::Json { b"," } else { b"" }
+}
+
+/// `content` is transformed text ending in '\n' (or empty). Blocks are joined with `separator`.
+pub fn write_file(out: &mut dyn Write, format: Format, path: &str, language: Option<&str>, content: &str) -> io::Result<()> {
     match format {
         Format::Markdown => {
             let f = fence(content);
@@ -120,8 +121,7 @@ pub fn write_file(
         Format::Text => writeln!(out, "===== {path} =====\n{content}"),
         Format::Json => {
             let lang = language.map_or("null".to_string(), json);
-            let sep = if first { "" } else { "," };
-            write!(out, "{sep}{{\"path\":{},\"language\":{lang},\"content\":{}}}", json(path), json(content))
+            write!(out, "{{\"path\":{},\"language\":{lang},\"content\":{}}}", json(path), json(content))
         }
     }
 }
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn xml_escapes() {
         let mut out = Vec::new();
-        write_file(&mut out, Format::Xml, "a\"b.rs", Some("rust"), "a<b && c>\"d\"\u{c}\n", true).unwrap();
+        write_file(&mut out, Format::Xml, "a\"b.rs", Some("rust"), "a<b && c>\"d\"\u{c}\n").unwrap();
         let out = String::from_utf8(out).unwrap();
         assert!(out.contains("path=\"a&quot;b.rs\""), "{out}");
         assert!(out.contains("a&lt;b &amp;&amp; c&gt;\"d\"\u{fffd}"), "{out}");
@@ -196,8 +196,9 @@ mod tests {
     fn json_is_valid() {
         let mut out = Vec::new();
         write_header(&mut out, Format::Json, Some("proj/\n")).unwrap();
-        write_file(&mut out, Format::Json, "a.rs", Some("rust"), "fn a() {}\n", true).unwrap();
-        write_file(&mut out, Format::Json, "b.txt", None, "say \"hi\"\n\\path\n", false).unwrap();
+        write_file(&mut out, Format::Json, "a.rs", Some("rust"), "fn a() {}\n").unwrap();
+        out.extend_from_slice(separator(Format::Json));
+        write_file(&mut out, Format::Json, "b.txt", None, "say \"hi\"\n\\path\n").unwrap();
         write_footer(&mut out, Format::Json).unwrap();
         let v: serde_json::Value = serde_json::from_slice(&out).unwrap();
         assert_eq!(v["files"][1]["content"], "say \"hi\"\n\\path\n");
