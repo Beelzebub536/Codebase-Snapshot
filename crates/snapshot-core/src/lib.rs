@@ -1,11 +1,8 @@
 //! The snapshot engine: discover -> classify -> select -> transform -> render -> count -> write.
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub mod classify;
+pub mod reason;
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn version_is_set() {
-        assert!(!super::VERSION.is_empty());
-    }
-}
+pub use reason::{Reason, Warning};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

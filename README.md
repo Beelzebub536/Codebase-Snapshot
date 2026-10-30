@@ -12,4 +12,4 @@ cargo test
 cargo run -p snapshot-cli
 ```
 
-See [docs/plan.md](docs/plan.md) for the full plan and [docs/decisions.md](docs/decisions.md) for decisions made so far.
+See [docs/spec.md](docs/spec.md) for the full spec, [plan.md](plan.md) for the current phase, and [docs/decisions.md](docs/decisions.md) for decisions made so far.
