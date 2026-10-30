@@ -2,7 +2,7 @@
 
 Packs a codebase into one clean text file for pasting into an AI assistant: strips comments and junk files, keeps structure and code, and reports the token cost.
 
-Status: early development (v4 rewrite of the C++/ImGui v3.2 tool). It generates snapshots in Markdown, XML, text or JSON and can explain every inclusion and exclusion. Token counts, git mode and config files come next.
+Status: the command-line tool is feature-complete for v1 (v4 rewrite of the C++/ImGui v3.2 tool). It generates snapshots in Markdown, XML, text or JSON, counts tokens, can snapshot only what git says changed, reads `.snapshot.toml`, and can explain every inclusion and exclusion. A VS Code extension comes next.
 
 ## Build
 
@@ -19,7 +19,22 @@ The binary is `target/release/snapshot` (`snapshot.exe` on Windows).
 snapshot [PATH] [options]            write PATH/codebase_snapshot.md
 snapshot [PATH] --list               show what would be included, and why the rest is not
 snapshot [PATH] --explain FILE       show the decision for one path
+snapshot [PATH] --changed            only files git reports as changed (also --staged, --untracked, --since REF)
 ```
+
+After writing, it reports the token cost and the heaviest files:
+
+```
+wrote ./codebase_snapshot.md (5 files, 16 lines, 682 bytes)
+tokens: 209 (gpt-4o, exact) = 0.2% of 128,000
+heaviest:
+         34  src/util.py
+         30  src/main.rs
+```
+
+`-m, --model NAME` picks the model (`gpt-4o`, `gpt-4.1`, `gpt-4` are counted exactly; `claude`, `gemini`, `deepseek`, `llama` are labelled estimates `~`). `--json` prints the same summary as JSON for scripts and CI. `--what-changed` adds a "What changed" placeholder after each file. `--completions bash|zsh|fish|powershell|elvish` prints a shell completion script.
+
+Settings can live in `.snapshot.toml` (per project) and a per-user config, with named profiles (`--profile NAME`); flags override both. See [docs/config.md](docs/config.md).
 
 Output options:
 

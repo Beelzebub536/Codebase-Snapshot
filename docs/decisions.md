@@ -22,3 +22,13 @@ Dropped: the shared `ui/` package between VS Code and desktop. VS Code uses nati
 Release gate for v1 is a reduced version of spec section 9: golden-file tests, the 9.4 regression suite, comment-stripping safety (parse failure leaves the file unchanged; stripped output still parses), determinism, the git injection test, and CI on Windows/macOS/Linux. Clean-VM installs, long fuzz runs, the 20-repo differential test, ARM/musl, signed installers and the public beta are deferred.
 
 "Matches git" for ignore rules means: matches `git check-ignore` on our fixture set, with known differences of the `ignore` crate documented.
+
+## Later decisions
+
+| Date | Decision | Notes |
+|---|---|---|
+| 2026-10-31 | Output is always UTF-8 with LF line endings | No CRLF option; a pasted snapshot has no use for it. |
+| 2026-10-31 | Ignore-pattern matching is case-insensitive on Windows only | Known difference: git on macOS also defaults to case-insensitive (`core.ignorecase=true`); snapshot matches case-sensitively there. |
+| 2026-10-31 | Total tokens = sum of per-block counts (header, each file, separators, footer) | Exact per block for exact models; BPE merges across block boundaries are not counted, so the total can differ from counting the whole file by a few tokens. |
+| 2026-10-31 | Comment stripping falls back to the unchanged file on any parse error | Some valid code is rejected by a grammar (e.g. bare `&` in JSX text); those files keep their comments, with a warning. |
+| 2026-10-31 | `[overrides]`: exclude wins when a path is listed in both lists | Safer default. |

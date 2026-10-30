@@ -12,3 +12,7 @@
 - Transform: blank-line modes (keep / collapse / remove), trailing whitespace, original line numbers.
 - Output: Markdown (v3.2 layout, fences that adapt to content), XML, plain text, JSON; folder tree header.
 - `snapshot <dir>` now generates `codebase_snapshot.<ext>` (or `--stdout`); the output file is never included in itself.
+- Tokens: per-file and total counts, exact for OpenAI-family models (offline BPE), labelled estimates for Claude, Gemini, DeepSeek and Llama; context-window percentage; heaviest files. Model table is data and can be extended in config.
+- Git mode: `--changed`, `--staged`, `--untracked`, `--since <ref>`; optional "What changed" placeholders.
+- Config: `.snapshot.toml`, per-user config and profiles with a fixed precedence; unknown keys warn, wrong types name the key and line.
+- CLI: `--model`, `--profile`, `--json` summary, `--completions`.
