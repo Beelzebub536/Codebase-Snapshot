@@ -1,0 +1,25 @@
+{
+  "name": "snapshot",
+  "displayName": "Snapshot",
+  "description": "Pack your codebase into one clean file for AI assistants: pick files in a tree, see the token cost, generate.",
+  "version": "0.1.0",
+  "publisher": "snapshot",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/src/extension.js",
+  "scripts": {
+    "compile": "tsc -p .",
+    "test": "tsc -p . && node --test \"out/test/*.test.js\""
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.0",
+    "typescript": "^7.0.2"
+  }
+}
