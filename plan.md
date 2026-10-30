@@ -5,10 +5,11 @@ What is being built, in what order, and where each phase's detailed plan lives. 
 | Phase | What | Status | Detailed plan |
 |---|---|---|---|
 | 0 | Toolchain, workspace skeleton | done | — |
-| 1 | Scan, ignore rules, select, `--list` / `--explain` | done, reviewed, fixes applied | [docs/plans/phase-1.md](docs/plans/phase-1.md) |
-| 2 | Decode, strip comments (tree-sitter), transform, 4 output formats, writer | **in progress** | [docs/plans/phase-2.md](docs/plans/phase-2.md) |
-| 3 | Token counts, git changed-files mode, `.snapshot.toml` + profiles | next | written when Phase 2 is done |
-| 4 | `snapshot-server` (JSON-RPC) + VS Code extension | | written when Phase 3 is done |
+| 1 | Scan, ignore rules, select, `--list` / `--explain` | done, reviewed, fixed | [docs/plans/phase-1.md](docs/plans/phase-1.md) |
+| 2 | Decode, strip comments (tree-sitter), transform, 4 output formats, writer | done, reviewed, fixed | [docs/plans/phase-2.md](docs/plans/phase-2.md) |
+| 3 | Token counts, git changed-files mode, `.snapshot.toml` + profiles | done, reviewed, fixed | [docs/plans/phase-3.md](docs/plans/phase-3.md) |
+| 4 | `snapshot-server` (JSON-RPC) + VS Code extension | **built; final review next** | [docs/plans/phase-4.md](docs/plans/phase-4.md) |
+| next | Publish the extension (needs your publisher account), CI on macOS/Linux | | |
 | later | Python library, desktop app | | |
 
 ## How each phase runs

@@ -16,3 +16,5 @@
 - Git mode: `--changed`, `--staged`, `--untracked`, `--since <ref>`; optional "What changed" placeholders.
 - Config: `.snapshot.toml`, per-user config and profiles with a fixed precedence; unknown keys warn, wrong types name the key and line.
 - CLI: `--model`, `--profile`, `--json` summary, `--completions`.
+- `snapshot-server`: JSON-RPC 2.0 over stdio (docs/protocol.md) with folder-level tree state, explain, count, generate, progress and cancel.
+- VS Code extension: Snapshot tree view with checkboxes and exclusion reasons, live token count in the status bar, generate / generate and copy / changed files / open tabs, Explorer include/exclude, settings that layer over `.snapshot.toml`. Packaged as a platform VSIX.

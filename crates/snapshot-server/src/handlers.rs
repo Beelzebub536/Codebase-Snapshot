@@ -24,6 +24,7 @@ pub struct State {
     scans: Vec<(PathBuf, ScanOptions, Arc<Scan>)>,
     /// Running count/generate jobs by request id, for `cancel`.
     jobs: Arc<Mutex<HashMap<String, Arc<Control>>>>,
+    workers: Vec<std::thread::JoinHandle<()>>,
 }
 
 /// Everything a request needs, after config files, the settings layer and overrides are merged.
@@ -37,6 +38,13 @@ struct Ctx {
 }
 
 impl State {
+    /// Waits for running jobs so every request sent before stdin closed gets its answer.
+    pub fn finish(self) {
+        for w in self.workers {
+            let _ = w.join();
+        }
+    }
+
     /// `None` = the reply is sent later by a worker thread.
     pub fn handle(&mut self, method: &str, p: &Value, id: Option<&Value>, out: &Out) -> Option<Result<Value, Error>> {
         if method == "initialize" {
@@ -173,11 +181,12 @@ impl State {
         });
         self.jobs.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone(), control.clone());
         let (jobs, out) = (self.jobs.clone(), out.clone());
-        std::thread::spawn(move || {
+        self.workers.retain(|w| !w.is_finished());
+        self.workers.push(std::thread::spawn(move || {
             let result = run_job(&ctx, output.as_ref(), &control);
             jobs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
             out.reply(&id, result);
-        });
+        }));
         Ok(())
     }
 

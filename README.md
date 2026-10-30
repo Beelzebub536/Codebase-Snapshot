@@ -2,7 +2,7 @@
 
 Packs a codebase into one clean text file for pasting into an AI assistant: strips comments and junk files, keeps structure and code, and reports the token cost.
 
-Status: the command-line tool is feature-complete for v1 (v4 rewrite of the C++/ImGui v3.2 tool). It generates snapshots in Markdown, XML, text or JSON, counts tokens, can snapshot only what git says changed, reads `.snapshot.toml`, and can explain every inclusion and exclusion. A VS Code extension comes next.
+Status: the command-line tool is feature-complete for v1 (v4 rewrite of the C++/ImGui v3.2 tool). It generates snapshots in Markdown, XML, text or JSON, counts tokens, can snapshot only what git says changed, reads `.snapshot.toml`, and can explain every inclusion and exclusion. A VS Code extension (in `extensions/vscode`) gives the same engine a file tree with checkboxes and a live token count.
 
 ## Build
 
@@ -12,6 +12,19 @@ cargo test --workspace
 ```
 
 The binary is `target/release/snapshot` (`snapshot.exe` on Windows).
+
+## VS Code extension
+
+`extensions/vscode` contains a VS Code extension built on the same engine (through `snapshot-server`, see [docs/protocol.md](docs/protocol.md)): a Snapshot view with a checkbox per file and the reason for every exclusion, a live token count in the status bar, and commands to generate, copy, snapshot changed files or open tabs. Build and install it with:
+
+```
+cd extensions/vscode
+npm install
+npm run package
+code --install-extension snapshot-win32-x64-0.1.0.vsix
+```
+
+See [extensions/vscode/README.md](extensions/vscode/README.md) for features, settings and the manual QA checklist.
 
 ## Usage
 

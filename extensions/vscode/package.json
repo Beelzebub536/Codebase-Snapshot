@@ -14,7 +14,8 @@
   "main": "./out/src/extension.js",
   "scripts": {
     "compile": "tsc -p .",
-    "test": "tsc -p . && node --test \"out/test/*.test.js\""
+    "test": "tsc -p . && node --test \"out/test/*.test.js\"",
+    "package": "tsc -p . && node scripts/package.js"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

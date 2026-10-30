@@ -286,3 +286,18 @@ fn models_include_config_models() {
     let names: Vec<&str> = names.as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
     assert!(names.contains(&"gpt-4o") && names.contains(&"mine"), "{names:?}");
 }
+
+#[test]
+fn running_jobs_answer_before_exit() {
+    let t = fixture();
+    let mut s = Server::started();
+    s.send_raw(&json!({"jsonrpc": "2.0", "id": 7, "method": "count", "params": {"root": t.path(), "settings": {}}}).to_string());
+    drop(s.stdin.take());
+    loop {
+        let msg = s.read();
+        if msg["id"] == 7 {
+            assert!(msg["result"]["tokens"].as_u64().unwrap() > 0, "{msg}");
+            break;
+        }
+    }
+}

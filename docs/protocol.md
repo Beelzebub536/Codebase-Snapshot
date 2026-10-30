@@ -1,6 +1,6 @@
 # snapshot-server protocol (version 1)
 
-`snapshot-server` speaks JSON-RPC 2.0 over stdio: **one JSON object per line** in both directions. Logs go to stderr. The server exits when stdin closes. Used by the VS Code extension; any client can drive it.
+`snapshot-server` speaks JSON-RPC 2.0 over stdio: **one JSON object per line** in both directions. Logs go to stderr. The server exits when stdin closes, after running `count`/`generate` jobs have answered. Used by the VS Code extension; any client can drive it.
 
 ## Lifecycle
 

@@ -76,4 +76,5 @@ fn main() {
             out.reply(&id, result);
         }
     }
+    state.finish();
 }
