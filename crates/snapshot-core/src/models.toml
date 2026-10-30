@@ -1,0 +1,35 @@
+# Default model table. Editable defaults: verify context windows against vendor docs.
+# Add or override models in .snapshot.toml or the user config under [models.<name>].
+# tokenizer: "o200k_base" / "cl100k_base" = exact offline BPE; "estimate" = chars / chars_per_token.
+
+[gpt-4o]
+context_window = 128000
+tokenizer = "o200k_base"
+
+["gpt-4.1"]
+context_window = 1047576
+tokenizer = "o200k_base"
+
+[gpt-4]
+context_window = 8192
+tokenizer = "cl100k_base"
+
+[claude]
+context_window = 200000
+tokenizer = "estimate"
+chars_per_token = 3.5
+
+[gemini]
+context_window = 1048576
+tokenizer = "estimate"
+chars_per_token = 4.0
+
+[deepseek]
+context_window = 128000
+tokenizer = "estimate"
+chars_per_token = 3.8
+
+[llama]
+context_window = 128000
+tokenizer = "estimate"
+chars_per_token = 3.8
