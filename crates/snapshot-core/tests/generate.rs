@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use snapshot_core::render::Format;
 use snapshot_core::tokens::{Model, model};
-use snapshot_core::{Filters, Options, Overrides, ScanOptions, Summary, generate, scan, select};
+use snapshot_core::{Control, Filters, Options, Overrides, ScanOptions, Summary, generate, generate_with, scan, select};
 
 fn gpt() -> Model {
     model("gpt-4o", &BTreeMap::new()).unwrap()
@@ -73,4 +73,36 @@ fn tokens_sum_and_per_file() {
 fn what_changed_placeholder() {
     let (out, _) = run(&testdata("project"), &Options { what_changed: true, ..Options::default() });
     assert_eq!(out.matches("> **What changed:**").count(), 5);
+}
+
+#[test]
+fn progress_reports_each_chunk() {
+    use std::sync::Mutex;
+    let calls = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let seen = calls.clone();
+    let control = Control { progress: Some(Box::new(move |done, total| seen.lock().unwrap().push((done, total)))), ..Control::default() };
+    let s = scan(&testdata("project"), &ScanOptions::default()).unwrap();
+    let none = Overrides::new();
+    let d = select(&s, &Filters::default(), &none).unwrap();
+    generate_with(&s, &d, &Options::default(), &gpt(), &mut Vec::new(), &control).unwrap();
+    assert_eq!(*calls.lock().unwrap(), vec![(5, 5)]);
+}
+
+#[test]
+fn cancelled_before_start() {
+    let control = Control::default();
+    control.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+    let s = scan(&testdata("project"), &ScanOptions::default()).unwrap();
+    let none = Overrides::new();
+    let d = select(&s, &Filters::default(), &none).unwrap();
+    let e = generate_with(&s, &d, &Options::default(), &gpt(), &mut Vec::new(), &control).unwrap_err();
+    assert_eq!(e.kind(), std::io::ErrorKind::Interrupted);
+}
+
+#[test]
+fn relative_to_handles_case_and_dotdot() {
+    let t = fixture(&[("sub/", b"")]);
+    let out = t.path().join("sub").join("..").join("out.md");
+    assert_eq!(snapshot_core::relative_to(t.path(), &out).as_deref(), Some("out.md"));
+    assert_eq!(snapshot_core::relative_to(t.path(), &std::env::temp_dir().join("elsewhere.md")), None);
 }

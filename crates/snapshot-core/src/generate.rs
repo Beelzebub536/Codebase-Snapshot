@@ -1,6 +1,7 @@
 //! Read, decode, transform, render and count each file in parallel per chunk, then write in order.
 
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rayon::prelude::*;
 
@@ -42,6 +43,16 @@ pub struct Summary {
     pub warnings: Vec<Warning>,
 }
 
+/// Lets a front end cancel a run and follow its progress.
+#[derive(Default)]
+pub struct Control {
+    /// Checked before each chunk; the run then fails with `ErrorKind::Interrupted`.
+    pub cancel: AtomicBool,
+    /// Called with (files done, files total) after each chunk.
+    #[allow(clippy::type_complexity)]
+    pub progress: Option<Box<dyn Fn(usize, usize) + Send + Sync>>,
+}
+
 /// One file, ready to write.
 struct Block {
     bytes: Vec<u8>,
@@ -57,6 +68,18 @@ pub fn generate(
     model: &Model,
     out: &mut dyn Write,
 ) -> io::Result<Summary> {
+    generate_with(scan, decisions, opts, model, out, &Control::default())
+}
+
+/// `generate` with cancellation and progress.
+pub fn generate_with(
+    scan: &Scan,
+    decisions: &[Decision],
+    opts: &Options,
+    model: &Model,
+    out: &mut dyn Write,
+    control: &Control,
+) -> io::Result<Summary> {
     let mut summary = Summary::default();
 
     let root_name = scan.root.file_name().map_or_else(|| ".".into(), |n| n.to_string_lossy().into_owned());
@@ -66,7 +89,11 @@ pub fn generate(
     emit(out, &header, model, &mut summary)?;
 
     let files: Vec<&Decision> = decisions.iter().filter(|d| d.included && !d.entry.is_dir).collect();
+    let mut processed = 0;
     for chunk in files.chunks(CHUNK) {
+        if control.cancel.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
+        }
         let done: Vec<(Option<Block>, Vec<Warning>)> = chunk.par_iter().map(|d| block(scan, d, opts, model)).collect();
         for (d, (block, warnings)) in chunk.iter().zip(done) {
             summary.warnings.extend(warnings);
@@ -80,6 +107,10 @@ pub fn generate(
             summary.files += 1;
             summary.lines += block.lines;
             summary.file_tokens.push((d.entry.path.clone(), block.tokens));
+        }
+        processed += chunk.len();
+        if let Some(progress) = &control.progress {
+            progress(processed, files.len());
         }
     }
 

@@ -95,6 +95,17 @@ pub fn explain<'a, 'b>(decisions: &'b [Decision<'a>], path: &str) -> Option<&'b 
     })
 }
 
+/// `path` relative to `root` ('/'-separated) if it lies inside it. Compares canonical paths, so letter case
+/// (Windows) and `..` segments (Unix) cannot hide the output file from its own input.
+pub fn relative_to(root: &std::path::Path, path: &std::path::Path) -> Option<String> {
+    let root = std::fs::canonicalize(root).ok()?;
+    let path = std::fs::canonicalize(path).ok().or_else(|| {
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+        Some(std::fs::canonicalize(parent).ok()?.join(path.file_name()?))
+    })?;
+    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
+}
+
 fn file_rule(e: &Entry, f: &Filters, include: &GlobSet, exclude: &GlobSet) -> Option<Reason> {
     if e.excluded.is_some() {
         return e.excluded.clone();

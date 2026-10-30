@@ -16,8 +16,8 @@ pub mod tokens;
 pub mod transform;
 
 pub use reason::{Reason, Warning};
-pub use generate::{Options, Summary, generate};
+pub use generate::{Control, Options, Summary, generate, generate_with};
 pub use scan::{Entry, Scan, ScanOptions, scan};
-pub use select::{Decision, Filters, Override, Overrides, explain, select};
+pub use select::{Decision, Filters, Override, Overrides, explain, relative_to, select};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

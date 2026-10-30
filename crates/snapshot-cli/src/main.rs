@@ -9,7 +9,7 @@ use clap::{ArgGroup, CommandFactory, Parser};
 use snapshot_core::config::{Layer, load, parse, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
 use snapshot_core::tokens::Model;
-use snapshot_core::{Decision, Override, Summary, explain, generate, scan, select};
+use snapshot_core::{Decision, Override, Summary, explain, generate, relative_to, scan, select};
 
 #[derive(Parser)]
 #[command(name = "snapshot", version, about = "Pack a codebase into one text file for AI assistants")]
@@ -265,17 +265,6 @@ fn group(n: u64) -> String {
         out.push(c);
     }
     out
-}
-
-/// `path` relative to `root` ('/'-separated) if it lies inside it. Compares canonical paths, so letter case
-/// (Windows) and `..` segments (Unix) cannot hide the output file from its own input.
-fn relative_to(root: &std::path::Path, path: &std::path::Path) -> Option<String> {
-    let root = std::fs::canonicalize(root).ok()?;
-    let path = std::fs::canonicalize(path).ok().or_else(|| {
-        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
-        Some(std::fs::canonicalize(parent).ok()?.join(path.file_name()?))
-    })?;
-    Some(path.strip_prefix(root).ok()?.to_string_lossy().replace('\\', "/"))
 }
 
 fn print_list(decisions: &[Decision]) {
