@@ -21,5 +21,217 @@
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^4.1.0",
     "typescript": "^7.0.2"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "snapshot",
+          "title": "Snapshot",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "snapshot": [
+        {
+          "id": "snapshot.files",
+          "name": "Files"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "snapshot.files",
+        "contents": "Open a folder to choose files for a snapshot.\n[Open Folder](command:vscode.openFolder)",
+        "when": "workbenchState == empty"
+      }
+    ],
+    "commands": [
+      {
+        "command": "snapshot.generate",
+        "title": "Generate",
+        "category": "Snapshot",
+        "icon": "$(play)"
+      },
+      {
+        "command": "snapshot.generateAndCopy",
+        "title": "Generate and Copy",
+        "category": "Snapshot",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "snapshot.generateChanged",
+        "title": "Generate Changed Files (git)",
+        "category": "Snapshot",
+        "icon": "$(git-commit)"
+      },
+      {
+        "command": "snapshot.generateOpenTabs",
+        "title": "Generate Open Tabs",
+        "category": "Snapshot"
+      },
+      {
+        "command": "snapshot.include",
+        "title": "Include in Snapshot",
+        "category": "Snapshot"
+      },
+      {
+        "command": "snapshot.exclude",
+        "title": "Exclude from Snapshot",
+        "category": "Snapshot"
+      },
+      {
+        "command": "snapshot.resetSelection",
+        "title": "Reset Selection",
+        "category": "Snapshot",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "snapshot.refresh",
+        "title": "Refresh",
+        "category": "Snapshot",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "snapshot.chooseModel",
+        "title": "Choose Model",
+        "category": "Snapshot",
+        "icon": "$(symbol-numeric)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "snapshot.generate",
+          "when": "view == snapshot.files",
+          "group": "navigation@1"
+        },
+        {
+          "command": "snapshot.generateAndCopy",
+          "when": "view == snapshot.files",
+          "group": "navigation@2"
+        },
+        {
+          "command": "snapshot.refresh",
+          "when": "view == snapshot.files",
+          "group": "navigation@3"
+        },
+        {
+          "command": "snapshot.generateChanged",
+          "when": "view == snapshot.files",
+          "group": "1_generate"
+        },
+        {
+          "command": "snapshot.generateOpenTabs",
+          "when": "view == snapshot.files",
+          "group": "1_generate"
+        },
+        {
+          "command": "snapshot.chooseModel",
+          "when": "view == snapshot.files",
+          "group": "2_settings"
+        },
+        {
+          "command": "snapshot.resetSelection",
+          "when": "view == snapshot.files",
+          "group": "2_settings"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "snapshot.include",
+          "group": "7_snapshot@1"
+        },
+        {
+          "command": "snapshot.exclude",
+          "group": "7_snapshot@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Snapshot",
+      "properties": {
+        "snapshot.format": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "md",
+            "xml",
+            "txt",
+            "json",
+            null
+          ],
+          "default": null,
+          "description": "Output format. Unset: .snapshot.toml or md."
+        },
+        "snapshot.model": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "description": "Model for token counts (e.g. gpt-4o, claude). Unset: .snapshot.toml or gpt-4o."
+        },
+        "snapshot.keepComments": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null,
+          "description": "Keep comments. Unset: .snapshot.toml or strip them."
+        },
+        "snapshot.stripDocstrings": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null,
+          "description": "Remove Python docstrings."
+        },
+        "snapshot.blankLines": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "keep",
+            "collapse",
+            "remove",
+            null
+          ],
+          "default": null,
+          "description": "Blank-line handling. Unset: collapse."
+        },
+        "snapshot.lineNumbers": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null,
+          "description": "Prefix original line numbers."
+        },
+        "snapshot.maxSizeKb": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "default": null,
+          "minimum": 0,
+          "description": "Skip files larger than this (0 = no limit). Unset: 200."
+        },
+        "snapshot.serverPath": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null,
+          "scope": "machine",
+          "description": "Path to snapshot-server. Unset: the binary bundled with the extension."
+        }
+      }
+    }
   }
 }
