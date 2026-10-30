@@ -1,6 +1,7 @@
 //! The snapshot engine: discover -> classify -> select -> transform -> render -> count -> write.
 
 pub mod classify;
+pub mod decode;
 pub mod defaults;
 mod ignore_rules;
 pub mod reason;
