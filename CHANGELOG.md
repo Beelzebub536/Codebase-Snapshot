@@ -7,3 +7,8 @@
 - Classification: content-based binary detection (UTF-16 aware), language from extension.
 - Selection: size, extension and glob filters plus per-path user overrides, recomputed on every call (fixes v3.2's stuck checkboxes).
 - CLI: `snapshot --list` and `snapshot --explain <file>`.
+- Decode: UTF-8 (with or without BOM), UTF-16 LE/BE, Latin-1 fallback with a warning; output always LF.
+- Comment stripping with tree-sitter for 17 languages, optional Python docstrings; files that don't parse, or wouldn't after stripping, are left unchanged with a warning.
+- Transform: blank-line modes (keep / collapse / remove), trailing whitespace, original line numbers.
+- Output: Markdown (v3.2 layout, fences that adapt to content), XML, plain text, JSON; folder tree header.
+- `snapshot <dir>` now generates `codebase_snapshot.<ext>` (or `--stdout`); the output file is never included in itself.

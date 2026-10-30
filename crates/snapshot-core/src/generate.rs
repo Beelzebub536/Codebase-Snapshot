@@ -9,8 +9,8 @@ use crate::render::{Format, tree_text, write_file, write_footer, write_header};
 use crate::transform::{TransformOptions, transform};
 use crate::{Decision, Scan, Warning};
 
-/// Files transformed at once. Bounds memory to one chunk of file contents.
-const CHUNK: usize = 64;
+/// Files transformed at once: bounds memory to one chunk (at most ~100 MB at the 200 KB default limit).
+const CHUNK: usize = 512;
 
 #[derive(Debug, Clone)]
 pub struct Options {
