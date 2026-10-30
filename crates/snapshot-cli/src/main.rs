@@ -1,17 +1,19 @@
-//! Command-line front end: flags -> core options, then print. No logic beyond formatting lives here.
+//! Command-line front end: flags -> one config layer, then print. No logic beyond formatting lives here.
 
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::Parser;
-use snapshot_core::render::Format;
-use snapshot_core::transform::{BlankLines, TransformOptions};
-use snapshot_core::{Decision, Filters, Options, Override, Overrides, ScanOptions, explain, generate, scan, select};
+use clap::{ArgGroup, CommandFactory, Parser};
+use snapshot_core::config::{Layer, load, resolve, user_config_dir};
+use snapshot_core::git::{GitMode, changed_files};
+use snapshot_core::tokens::Model;
+use snapshot_core::{Decision, Override, Summary, explain, generate, scan, select};
 
 #[derive(Parser)]
 #[command(name = "snapshot", version, about = "Pack a codebase into one text file for AI assistants")]
+#[command(group(ArgGroup::new("git").args(["changed", "staged", "untracked", "since"])))]
 struct Args {
     /// Project folder
     #[arg(default_value = ".")]
@@ -19,24 +21,51 @@ struct Args {
     /// Print what would be included and why the rest is excluded, instead of generating
     #[arg(long)]
     list: bool,
+    /// Print the decision for one path, relative to PATH
+    #[arg(long, value_name = "FILE")]
+    explain: Option<String>,
     /// Write here instead of PATH/codebase_snapshot.<ext>
     #[arg(short, long, value_name = "FILE")]
     output: Option<PathBuf>,
     /// Write to stdout instead of a file
-    #[arg(long, conflicts_with = "output")]
+    #[arg(long, conflicts_with_all = ["output", "json"])]
     stdout: bool,
-    /// Output format
-    #[arg(short, long, value_name = "FMT", default_value = "md", value_parser = ["md", "xml", "txt", "json"])]
-    format: String,
+    /// Print the run summary as JSON on stdout
+    #[arg(long)]
+    json: bool,
+    /// Output format [default: md]
+    #[arg(short, long, value_name = "FMT", value_parser = ["md", "xml", "txt", "json"])]
+    format: Option<String>,
+    /// Model for token counts [default: gpt-4o]
+    #[arg(short, long, value_name = "NAME")]
+    model: Option<String>,
+    /// Apply a profile from .snapshot.toml or the user config
+    #[arg(long, value_name = "NAME")]
+    profile: Option<String>,
+    /// Only files git reports as changed (staged, unstaged, untracked)
+    #[arg(long)]
+    changed: bool,
+    /// Only staged files
+    #[arg(long)]
+    staged: bool,
+    /// Only untracked files
+    #[arg(long)]
+    untracked: bool,
+    /// Only files changed since a commit, branch or tag (plus untracked)
+    #[arg(long, value_name = "REF")]
+    since: Option<String>,
+    /// Markdown: add a "What changed" placeholder after each file
+    #[arg(long)]
+    what_changed: bool,
     /// Keep comments (stripped by default)
     #[arg(long)]
     keep_comments: bool,
     /// Also remove Python docstrings
     #[arg(long)]
     strip_docstrings: bool,
-    /// Blank-line handling
-    #[arg(long, value_name = "MODE", default_value = "collapse", value_parser = ["keep", "collapse", "remove"])]
-    blank_lines: String,
+    /// Blank-line handling [default: collapse]
+    #[arg(long, value_name = "MODE", value_parser = ["keep", "collapse", "remove"])]
+    blank_lines: Option<String>,
     /// Keep trailing whitespace (stripped by default)
     #[arg(long)]
     keep_trailing_whitespace: bool,
@@ -46,12 +75,9 @@ struct Args {
     /// Leave out the folder tree at the top
     #[arg(long)]
     no_tree: bool,
-    /// Print the decision for one path, relative to PATH
-    #[arg(long, value_name = "FILE")]
-    explain: Option<String>,
-    /// Skip files larger than this
-    #[arg(long, value_name = "N", default_value_t = 200)]
-    max_size_kb: u64,
+    /// Skip files larger than this [default: 200]
+    #[arg(long, value_name = "N")]
+    max_size_kb: Option<u64>,
     /// Ignore --max-size-kb
     #[arg(long)]
     no_size_limit: bool,
@@ -73,6 +99,9 @@ struct Args {
     /// Exclude dot-files and dot-folders
     #[arg(long)]
     no_hidden: bool,
+    /// Print a shell completion script and exit
+    #[arg(long, value_name = "SHELL")]
+    completions: Option<clap_complete::Shell>,
 }
 
 fn main() -> ExitCode {
@@ -86,35 +115,27 @@ fn main() -> ExitCode {
 }
 
 fn run(args: Args) -> Result<(), String> {
-    let opts = ScanOptions {
-        use_ignore_files: !args.no_ignore_files,
-        include_hidden: !args.no_hidden,
-        default_ignores: if args.no_defaults { String::new() } else { ScanOptions::default().default_ignores },
-    };
-    let filters = Filters {
-        max_size: (!args.no_size_limit).then_some(args.max_size_kb * 1024),
-        disabled_extensions: args.disable_ext.into_iter().collect(),
-        include_globs: args.include,
-        exclude_globs: args.exclude,
-        only: None,
-    };
-    let scan = scan(&args.path, &opts).map_err(|e| format!("{}: {e}", args.path.display()))?;
-    for w in &scan.warnings {
-        eprintln!("warning: {}: {}", w.path, w.message);
+    if let Some(shell) = args.completions {
+        clap_complete::generate(shell, &mut Args::command(), "snapshot", &mut io::stdout());
+        return Ok(());
     }
-    let format = match args.format.as_str() {
-        "xml" => Format::Xml,
-        "txt" => Format::Text,
-        "json" => Format::Json,
-        _ => Format::Markdown,
-    };
+    let (layer, warnings) = load(&args.path, user_config_dir().as_deref(), args.profile.as_deref())?;
+    print_warnings(&warnings);
+    let r = resolve(layer.merge(cli_layer(&args)))?;
+    let mut filters = r.filters;
+    if let Some(mode) = git_mode(&args) {
+        filters.only = Some(changed_files(&args.path, &mode)?);
+    }
+    let scan = scan(&args.path, &r.scan).map_err(|e| e.to_string())?;
+    print_warnings(&scan.warnings);
+
     let generating = !args.list && args.explain.is_none();
     let output = (generating && !args.stdout).then(|| {
-        args.output.clone().unwrap_or_else(|| args.path.join(format!("codebase_snapshot.{}", format.extension())))
+        args.output
+            .clone()
+            .unwrap_or_else(|| args.path.join(format!("codebase_snapshot.{}", r.options.format.extension())))
     });
-
-    // shortcut: no user overrides from the CLI yet besides our own output file, Phase 3 loads them from .snapshot.toml
-    let mut overrides = Overrides::new();
+    let mut overrides = r.overrides;
     if let Some(rel) = output.as_deref().and_then(|out| relative_to(&scan.root, out)) {
         overrides.insert(rel, Override::Exclude);
     }
@@ -127,38 +148,113 @@ fn run(args: Args) -> Result<(), String> {
         return Ok(());
     }
 
-    let opts = Options {
-        transform: TransformOptions {
-            strip_comments: !args.keep_comments,
-            strip_docstrings: args.strip_docstrings,
-            blank_lines: match args.blank_lines.as_str() {
-                "keep" => BlankLines::Keep,
-                "remove" => BlankLines::Remove,
-                _ => BlankLines::Collapse,
-            },
-            strip_trailing_whitespace: !args.keep_trailing_whitespace,
-            line_numbers: args.line_numbers,
-        },
-        format,
-        tree: !args.no_tree,
-        what_changed: false,
-    };
     let io_err = |e: io::Error| e.to_string();
     // The file is created only now, after every check that can fail.
     let mut writer: BufWriter<Box<dyn Write>> = BufWriter::new(match &output {
         Some(path) => Box::new(File::create(path).map_err(|e| format!("{}: {e}", path.display()))?),
         None => Box::new(io::stdout().lock()),
     });
-    let model = snapshot_core::tokens::model(snapshot_core::tokens::DEFAULT_MODEL, &Default::default())?;
-    let summary = generate(&scan, &decisions, &opts, &model, &mut writer).map_err(io_err)?;
+    let summary = generate(&scan, &decisions, &r.options, &r.model, &mut writer).map_err(io_err)?;
     writer.flush().map_err(io_err)?;
-    for w in &summary.warnings {
-        eprintln!("warning: {}: {}", w.path, w.message);
-    }
+    print_warnings(&summary.warnings);
     if let Some(path) = &output {
-        eprintln!("wrote {} ({} files, {} lines, {} bytes)", path.display(), summary.files, summary.lines, summary.bytes);
+        if args.json {
+            println!("{}", json_summary(path, &summary, &r.model));
+        } else {
+            print_summary(path, &summary, &r.model);
+        }
     }
     Ok(())
+}
+
+/// Flags as a config layer: an absent flag leaves its key unset so config files decide.
+fn cli_layer(a: &Args) -> Layer {
+    let some = |v: &Vec<String>| (!v.is_empty()).then(|| v.clone());
+    let mut l = Layer::default();
+    l.scan.use_ignore_files = a.no_ignore_files.then_some(false);
+    l.scan.include_hidden = a.no_hidden.then_some(false);
+    l.scan.default_ignores = a.no_defaults.then(Vec::new);
+    l.filters.max_size_kb = if a.no_size_limit { Some(0) } else { a.max_size_kb };
+    l.filters.disabled_extensions = some(&a.disable_ext);
+    l.filters.include = some(&a.include);
+    l.filters.exclude = some(&a.exclude);
+    l.output.format = a.format.clone();
+    l.output.model = a.model.clone();
+    l.output.blank_lines = a.blank_lines.clone();
+    l.output.keep_comments = a.keep_comments.then_some(true);
+    l.output.strip_docstrings = a.strip_docstrings.then_some(true);
+    l.output.keep_trailing_whitespace = a.keep_trailing_whitespace.then_some(true);
+    l.output.line_numbers = a.line_numbers.then_some(true);
+    l.output.what_changed = a.what_changed.then_some(true);
+    l.output.tree = a.no_tree.then_some(false);
+    l
+}
+
+fn git_mode(a: &Args) -> Option<GitMode> {
+    match () {
+        _ if a.changed => Some(GitMode::Changed),
+        _ if a.staged => Some(GitMode::Staged),
+        _ if a.untracked => Some(GitMode::Untracked),
+        _ => a.since.clone().map(GitMode::Since),
+    }
+}
+
+fn print_warnings(warnings: &[snapshot_core::Warning]) {
+    for w in warnings {
+        eprintln!("warning: {}: {}", w.path, w.message);
+    }
+}
+
+fn heaviest(summary: &Summary) -> Vec<&(String, usize)> {
+    let mut files: Vec<_> = summary.file_tokens.iter().collect();
+    files.sort_by_key(|f| std::cmp::Reverse(f.1)); // stable: ties keep output order
+    files.truncate(5);
+    files
+}
+
+fn print_summary(path: &std::path::Path, s: &Summary, model: &Model) {
+    eprintln!("wrote {} ({} files, {} lines, {} bytes)", path.display(), s.files, s.lines, s.bytes);
+    let (approx, kind) = if model.exact { ("", "exact") } else { ("~", "estimate") };
+    eprintln!(
+        "tokens: {approx}{} ({}, {kind}) = {:.1}% of {}",
+        group(s.tokens as u64),
+        model.name,
+        model.percent(s.tokens),
+        group(model.context_window)
+    );
+    eprintln!("heaviest:");
+    for (file, tokens) in heaviest(s) {
+        eprintln!("  {:>9}  {file}", group(*tokens as u64));
+    }
+}
+
+fn json_summary(path: &std::path::Path, s: &Summary, model: &Model) -> serde_json::Value {
+    serde_json::json!({
+        "output": path.display().to_string(),
+        "files": s.files,
+        "lines": s.lines,
+        "bytes": s.bytes,
+        "tokens": s.tokens,
+        "exact": model.exact,
+        "model": model.name,
+        "context_window": model.context_window,
+        "percent": model.percent(s.tokens),
+        "heaviest": heaviest(s).iter().map(|(p, t)| serde_json::json!({"path": p, "tokens": t})).collect::<Vec<_>>(),
+        "warnings": s.warnings.iter().map(|w| serde_json::json!({"path": w.path, "message": w.message})).collect::<Vec<_>>(),
+    })
+}
+
+/// 1234567 -> "1,234,567"
+fn group(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// `path` relative to `root` ('/'-separated) if it lies inside it. Compares canonical paths, so letter case

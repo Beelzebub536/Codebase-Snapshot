@@ -52,7 +52,8 @@ pub struct Scan {
 pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
     // Ignore matchers drop a leading "./" from their root while walked paths keep it; absolute paths agree.
     let root = &std::path::absolute(root)?;
-    if !root.metadata()?.is_dir() {
+    let meta = root.metadata().map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", root.display())))?;
+    if !meta.is_dir() {
         return Err(io::Error::new(io::ErrorKind::NotADirectory, format!("{} is not a folder", root.display())));
     }
     let mut warnings = Vec::new();

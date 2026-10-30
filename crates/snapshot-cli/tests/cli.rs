@@ -137,3 +137,86 @@ fn output_file_excluded_when_path_case_differs() {
     let out = fs::read_to_string(&target).unwrap();
     assert!(!out.to_lowercase().contains("### `out.md`"), "{out}");
 }
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+#[test]
+fn token_summary_on_stderr() {
+    let t = fixture();
+    let err = stderr(&run(t.path(), &[]));
+    assert!(err.contains("tokens: ") && err.contains("% of 128,000") && err.contains("heaviest:"), "{err}");
+}
+
+#[test]
+fn json_summary() {
+    let t = fixture();
+    let o = run(t.path(), &["--json"]);
+    assert_eq!(o.status.code(), Some(0), "{}", stderr(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["files"], 2);
+    assert_eq!(v["model"], "gpt-4o");
+    assert_eq!(v["exact"], true);
+    assert!(v["tokens"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn project_config_is_used() {
+    let t = fixture();
+    fs::write(t.path().join(".snapshot.toml"), "[output]\nformat = \"txt\"\n").unwrap();
+    assert_eq!(run(t.path(), &[]).status.code(), Some(0));
+    assert!(t.path().join("codebase_snapshot.txt").exists());
+}
+
+#[test]
+fn flag_beats_config() {
+    let t = fixture();
+    fs::write(t.path().join(".snapshot.toml"), "[output]\nformat = \"txt\"\n").unwrap();
+    run(t.path(), &["-f", "md"]);
+    assert!(t.path().join("codebase_snapshot.md").exists());
+    assert!(!t.path().join("codebase_snapshot.txt").exists());
+}
+
+#[test]
+fn changed_mode() {
+    if Command::new("git").arg("--version").output().is_err() {
+        return;
+    }
+    let t = fixture();
+    let cfg = t.path().join(".git-test-config");
+    fs::write(&cfg, "").unwrap();
+    let git = |args: &[&str]| {
+        let o = Command::new("git")
+            .current_dir(t.path())
+            .env("GIT_CONFIG_GLOBAL", &cfg)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "c1"]);
+    fs::write(t.path().join("src/b.rs"), "fn b() {}\n").unwrap();
+    let out = stdout(&run(t.path(), &["--changed", "--stdout"]));
+    assert!(out.contains("### `src/b.rs`"), "{out}");
+    assert!(!out.contains("### `src/main.rs`"), "{out}");
+}
+
+#[test]
+fn completions() {
+    let o = Command::new(env!("CARGO_BIN_EXE_snapshot")).args(["--completions", "bash"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(0));
+    assert!(stdout(&o).contains("snapshot"));
+}
+
+#[test]
+fn error_path_printed_once() {
+    let t = fixture();
+    let root = t.path().join("a.log");
+    let err = stderr(&run(&root, &[]));
+    assert_eq!(err.matches("a.log").count(), 1, "{err}");
+}
