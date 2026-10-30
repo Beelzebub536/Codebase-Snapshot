@@ -5,6 +5,7 @@ pub mod decode;
 pub mod defaults;
 mod ignore_rules;
 pub mod reason;
+pub mod render;
 pub mod scan;
 pub mod select;
 pub mod strip;
