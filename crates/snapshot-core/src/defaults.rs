@@ -22,6 +22,5 @@ yarn.lock
 pnpm-lock.yaml
 next-env.d.ts
 favicon.ico
-codebase_snapshot.md
-codebase_snapshot.txt
+codebase_snapshot.*
 ";

@@ -58,9 +58,9 @@ fn bad_root_exits_1() {
 #[test]
 fn flags_change_selection() {
     let t = fixture();
-    let out = stdout(&run(t.path(), &["--disable-ext", "rs"]));
+    let out = stdout(&run(t.path(), &["--list", "--disable-ext", "rs"]));
     assert!(out.contains("excluded  src/main.rs  extension .rs is off\n"), "{out}");
-    let out = stdout(&run(t.path(), &["--no-defaults"]));
+    let out = stdout(&run(t.path(), &["--list", "--no-defaults"]));
     assert!(out.contains("included  node_modules/a.js\n"), "{out}");
 }
 
@@ -85,4 +85,43 @@ fn relative_roots_apply_all_rules() {
         assert!(out.contains("excluded  src/a.tmp  ignored by src/.gitignore"), "{out}");
         assert!(out.contains("excluded  node_modules/"), "{out}");
     }
+}
+
+#[test]
+fn generates_default_file() {
+    let t = fixture();
+    let o = run(t.path(), &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", String::from_utf8_lossy(&o.stderr));
+    let out = fs::read_to_string(t.path().join("codebase_snapshot.md")).unwrap();
+    assert!(out.contains("### `src/main.rs`"), "{out}");
+    assert!(String::from_utf8_lossy(&o.stderr).starts_with("wrote "));
+}
+
+#[test]
+fn output_file_not_included_in_itself() {
+    let t = fixture();
+    let target = t.path().join("out.md");
+    let target = target.to_str().unwrap();
+    run(t.path(), &["-o", target]);
+    run(t.path(), &["-o", target]);
+    let out = fs::read_to_string(target).unwrap();
+    assert!(!out.contains("### `out.md`"), "{out}");
+}
+
+#[test]
+fn stdout_and_format() {
+    let t = fixture();
+    let o = run(t.path(), &["--stdout", "-f", "json"]);
+    assert_eq!(o.status.code(), Some(0));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert!(v["files"].as_array().unwrap().iter().any(|f| f["path"] == "src/main.rs"), "{v}");
+    assert!(!t.path().join("codebase_snapshot.json").exists());
+}
+
+#[test]
+fn keep_comments_flag() {
+    let t = fixture();
+    fs::write(t.path().join("src/main.rs"), "// hello\nfn main() {}\n").unwrap();
+    assert!(!stdout(&run(t.path(), &["--stdout"])).contains("// hello"));
+    assert!(stdout(&run(t.path(), &["--stdout", "--keep-comments"])).contains("// hello"));
 }

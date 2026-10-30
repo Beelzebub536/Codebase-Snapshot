@@ -1,10 +1,14 @@
 //! Command-line front end: flags -> core options, then print. No logic beyond formatting lives here.
 
+use std::fs::File;
+use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use snapshot_core::{Decision, Filters, Overrides, ScanOptions, explain, scan, select};
+use snapshot_core::render::Format;
+use snapshot_core::transform::{BlankLines, TransformOptions};
+use snapshot_core::{Decision, Filters, Options, Override, Overrides, ScanOptions, explain, generate, scan, select};
 
 #[derive(Parser)]
 #[command(name = "snapshot", version, about = "Pack a codebase into one text file for AI assistants")]
@@ -12,9 +16,36 @@ struct Args {
     /// Project folder
     #[arg(default_value = ".")]
     path: PathBuf,
-    /// Print what would be included and why the rest is excluded (the default action for now)
+    /// Print what would be included and why the rest is excluded, instead of generating
     #[arg(long)]
     list: bool,
+    /// Write here instead of PATH/codebase_snapshot.<ext>
+    #[arg(short, long, value_name = "FILE")]
+    output: Option<PathBuf>,
+    /// Write to stdout instead of a file
+    #[arg(long, conflicts_with = "output")]
+    stdout: bool,
+    /// Output format
+    #[arg(short, long, value_name = "FMT", default_value = "md", value_parser = ["md", "xml", "txt", "json"])]
+    format: String,
+    /// Keep comments (stripped by default)
+    #[arg(long)]
+    keep_comments: bool,
+    /// Also remove Python docstrings
+    #[arg(long)]
+    strip_docstrings: bool,
+    /// Blank-line handling
+    #[arg(long, value_name = "MODE", default_value = "collapse", value_parser = ["keep", "collapse", "remove"])]
+    blank_lines: String,
+    /// Keep trailing whitespace (stripped by default)
+    #[arg(long)]
+    keep_trailing_whitespace: bool,
+    /// Prefix each line with its original line number
+    #[arg(long)]
+    line_numbers: bool,
+    /// Leave out the folder tree at the top
+    #[arg(long)]
+    no_tree: bool,
     /// Print the decision for one path, relative to PATH
     #[arg(long, value_name = "FILE")]
     explain: Option<String>,
@@ -70,16 +101,64 @@ fn run(args: Args) -> Result<(), String> {
     for w in &scan.warnings {
         eprintln!("warning: {}: {}", w.path, w.message);
     }
-    // shortcut: no user overrides from the CLI yet, Phase 3 loads them from .snapshot.toml
-    let overrides = Overrides::new();
-    let decisions = select(&scan, &filters, &overrides).map_err(|e| e.to_string())?;
-    match &args.explain {
-        Some(path) => print_explain(&decisions, path),
-        None => {
-            print_list(&decisions);
-            Ok(())
-        }
+    let format = match args.format.as_str() {
+        "xml" => Format::Xml,
+        "txt" => Format::Text,
+        "json" => Format::Json,
+        _ => Format::Markdown,
+    };
+    let generating = !args.list && args.explain.is_none();
+    let output = (generating && !args.stdout).then(|| {
+        args.output.clone().unwrap_or_else(|| args.path.join(format!("codebase_snapshot.{}", format.extension())))
+    });
+
+    // shortcut: no user overrides from the CLI yet besides our own output file, Phase 3 loads them from .snapshot.toml
+    let mut overrides = Overrides::new();
+    if let Some(out) = &output
+        && let Ok(abs) = std::path::absolute(out)
+        && let Ok(rel) = abs.strip_prefix(&scan.root)
+    {
+        overrides.insert(rel.to_string_lossy().replace('\\', "/"), Override::Exclude);
     }
+    let decisions = select(&scan, &filters, &overrides).map_err(|e| e.to_string())?;
+    if let Some(path) = &args.explain {
+        return print_explain(&decisions, path);
+    }
+    if args.list {
+        print_list(&decisions);
+        return Ok(());
+    }
+
+    let opts = Options {
+        transform: TransformOptions {
+            strip_comments: !args.keep_comments,
+            strip_docstrings: args.strip_docstrings,
+            blank_lines: match args.blank_lines.as_str() {
+                "keep" => BlankLines::Keep,
+                "remove" => BlankLines::Remove,
+                _ => BlankLines::Collapse,
+            },
+            strip_trailing_whitespace: !args.keep_trailing_whitespace,
+            line_numbers: args.line_numbers,
+        },
+        format,
+        tree: !args.no_tree,
+    };
+    let io_err = |e: io::Error| e.to_string();
+    // The file is created only now, after every check that can fail.
+    let mut writer: BufWriter<Box<dyn Write>> = BufWriter::new(match &output {
+        Some(path) => Box::new(File::create(path).map_err(|e| format!("{}: {e}", path.display()))?),
+        None => Box::new(io::stdout().lock()),
+    });
+    let summary = generate(&scan, &decisions, &opts, &mut writer).map_err(io_err)?;
+    writer.flush().map_err(io_err)?;
+    for w in &summary.warnings {
+        eprintln!("warning: {}: {}", w.path, w.message);
+    }
+    if let Some(path) = &output {
+        eprintln!("wrote {} ({} files, {} lines, {} bytes)", path.display(), summary.files, summary.lines, summary.bytes);
+    }
+    Ok(())
 }
 
 fn print_list(decisions: &[Decision]) {
