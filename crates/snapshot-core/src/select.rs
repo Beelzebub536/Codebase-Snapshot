@@ -16,6 +16,8 @@ pub struct Filters {
     pub disabled_extensions: BTreeSet<String>,
     pub include_globs: Vec<String>,
     pub exclude_globs: Vec<String>,
+    /// Git mode: only these paths. `None` = no git filter.
+    pub only: Option<BTreeSet<String>>,
 }
 
 impl Default for Filters {
@@ -25,6 +27,7 @@ impl Default for Filters {
             disabled_extensions: BTreeSet::new(),
             include_globs: Vec::new(),
             exclude_globs: Vec::new(),
+            only: None,
         }
     }
 }
@@ -100,6 +103,9 @@ fn file_rule(e: &Entry, f: &Filters, include: &GlobSet, exclude: &GlobSet) -> Op
     }
     if !f.include_globs.is_empty() && !include.is_match(&e.path) {
         return Some(Reason::NotInIncludeGlobs);
+    }
+    if f.only.as_ref().is_some_and(|only| !only.contains(&e.path)) {
+        return Some(Reason::NotChanged);
     }
     None
 }

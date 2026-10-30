@@ -15,6 +15,7 @@ pub enum Reason {
     Extension { ext: String },
     ExcludeGlob { pattern: String },
     NotInIncludeGlobs,
+    NotChanged,
 }
 
 impl fmt::Display for Reason {
@@ -30,6 +31,7 @@ impl fmt::Display for Reason {
             Reason::Extension { ext } => write!(f, "extension .{ext} is off"),
             Reason::ExcludeGlob { pattern } => write!(f, "excluded by --exclude (`{pattern}`)"),
             Reason::NotInIncludeGlobs => f.write_str("not matched by any --include"),
+            Reason::NotChanged => f.write_str("not changed in git"),
         }
     }
 }

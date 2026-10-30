@@ -96,6 +96,7 @@ fn run(args: Args) -> Result<(), String> {
         disabled_extensions: args.disable_ext.into_iter().collect(),
         include_globs: args.include,
         exclude_globs: args.exclude,
+        only: None,
     };
     let scan = scan(&args.path, &opts).map_err(|e| format!("{}: {e}", args.path.display()))?;
     for w in &scan.warnings {

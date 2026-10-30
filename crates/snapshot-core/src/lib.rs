@@ -4,6 +4,7 @@ pub mod classify;
 pub mod decode;
 pub mod defaults;
 pub mod generate;
+pub mod git;
 mod ignore_rules;
 pub mod reason;
 pub mod render;
