@@ -1,0 +1,5 @@
+# Demo
+
+```sh
+cargo run
+```

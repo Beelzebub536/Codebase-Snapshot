@@ -3,6 +3,7 @@
 pub mod classify;
 pub mod decode;
 pub mod defaults;
+pub mod generate;
 mod ignore_rules;
 pub mod reason;
 pub mod render;
@@ -12,6 +13,7 @@ pub mod strip;
 pub mod transform;
 
 pub use reason::{Reason, Warning};
+pub use generate::{Options, Summary, generate};
 pub use scan::{Entry, Scan, ScanOptions, scan};
 pub use select::{Decision, Filters, Override, Overrides, explain, select};
 

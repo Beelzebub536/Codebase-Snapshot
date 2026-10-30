@@ -1,0 +1,33 @@
+<snapshot>
+<tree>project/
+├── README.md
+├── node_modules/ [excluded]
+├── src/
+│   ├── main.rs
+│   └── util.py
+└── web/
+    ├── app.ts
+    └── index.html
+</tree>
+<file path="README.md"># Demo
+
+```sh
+cargo run
+```
+</file>
+<file path="src/main.rs" language="rust">fn main() {
+    let name = "world";
+    println!("hello {name}");
+}
+</file>
+<file path="src/util.py" language="python">"""Utility helpers."""
+
+def add(a, b):
+    """Return a + b."""
+    return a + b
+</file>
+<file path="web/app.ts" language="typescript">export const greet = (n: string): string =&gt; `hi ${n}`;
+</file>
+<file path="web/index.html" language="html">&lt;html&gt;&lt;body&gt;&lt;h1&gt;Hi&lt;/h1&gt;&lt;/body&gt;&lt;/html&gt;
+</file>
+</snapshot>
