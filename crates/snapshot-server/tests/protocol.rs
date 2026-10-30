@@ -206,3 +206,73 @@ fn exits_when_stdin_closes() {
     }
     panic!("server still running 5 s after stdin closed");
 }
+
+#[test]
+fn count_matches_generate() {
+    let t = fixture();
+    let mut s = Server::started();
+    let c = s.result("count", json!({"root": t.path(), "settings": {}}));
+    let g = s.result("generate", json!({"root": t.path(), "settings": {}}));
+    assert_eq!(c["tokens"], g["tokens"]);
+    assert_eq!(c["files"], 3); // .gitignore, src/a.rs, src/b.rs
+    assert_eq!(c["model"], "gpt-4o");
+    assert_eq!(c["exact"], true);
+}
+
+#[test]
+fn generate_writes_file_and_summary() {
+    let t = fixture();
+    let mut s = Server::started();
+    let g = s.result("generate", json!({"root": t.path(), "settings": {}}));
+    let path = t.path().join("codebase_snapshot.md");
+    assert_eq!(g["output"], path.to_str().unwrap());
+    let text = fs::read_to_string(&path).unwrap();
+    assert!(text.contains("### `src/a.rs`"));
+    // running again must not include the previous output
+    s.result("refresh", json!({"root": t.path()}));
+    s.result("generate", json!({"root": t.path(), "settings": {"layer": {"output": {"format": "md"}}}}));
+    assert!(!fs::read_to_string(&path).unwrap().contains("### `codebase_snapshot.md`"));
+}
+
+#[test]
+fn only_paths_open_tabs() {
+    let t = fixture();
+    let mut s = Server::started();
+    let out = t.path().join("tabs.md");
+    s.result("generate", json!({"root": t.path(), "output": out, "settings": {"only": ["src/a.rs"]}}));
+    let text = fs::read_to_string(out).unwrap();
+    assert!(text.contains("### `src/a.rs`") && !text.contains("### `src/b.rs`"), "{text}");
+}
+
+#[test]
+fn progress_notifications_arrive() {
+    let t = fixture();
+    let mut s = Server::started();
+    let r = s.request("generate", json!({"root": t.path(), "settings": {}}));
+    let id = r["id"].clone();
+    assert!(s.notes.iter().any(|n| n["method"] == "progress" && n["params"]["requestId"] == id), "{:?}", s.notes);
+}
+
+#[test]
+fn cancel_stops_generation() {
+    let t = tempfile::tempdir().unwrap();
+    for i in 0..3000 {
+        let p = t.path().join(format!("d{}/f{i}.py", i % 30));
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, "# comment\ndef f():\n    return 1\n".repeat(20)).unwrap();
+    }
+    let mut s = Server::started();
+    let generate = json!({"jsonrpc": "2.0", "id": 100, "method": "generate", "params": {"root": t.path(), "settings": {}}});
+    let cancel = json!({"jsonrpc": "2.0", "id": 101, "method": "cancel", "params": {"requestId": 100}});
+    s.send_raw(&format!("{generate}\n{cancel}"));
+    let mut generate_reply = None;
+    while generate_reply.is_none() {
+        let msg = s.read();
+        if msg["id"] == 100 {
+            generate_reply = Some(msg);
+        }
+    }
+    let r = generate_reply.unwrap();
+    assert_eq!(r["error"]["message"], "cancelled", "{r}");
+    assert!(!t.path().join("codebase_snapshot.md").exists());
+}
