@@ -34,3 +34,6 @@ Release gate for v1 is a reduced version of spec section 9: golden-file tests, t
 | 2026-10-31 | `[overrides]`: exclude wins when a path is listed in both lists | Safer default. |
 | 2026-10-31 | `include` overrides apply to the exact path only; on a folder they only cancel an `exclude` above it | Rechecking a folder in the tree (or `[overrides] include = ["src"]`) must not pull in `.env`, binaries or gitignored files, nor widen git / open-tabs mode. To include a rule-excluded file, list that file. |
 | 2026-11-01 | Built-in `NEVER` list for secrets, applied before every rule and not overridable | `.env` files, private keys, credentials and Terraform state are left out of the scan entirely, so the tree cannot show them and no rule, flag, config or override can include them. Examples (`.env.example` / `.sample` / `.template`) stay. |
+| 2026-11-01 | Desktop app talks to the bundled `snapshot-server` (Tauri sidecar) instead of linking the core | Same JSON-RPC protocol and tested handlers as the VS Code extension; the app's Rust side is only Tauri setup. Overrides the earlier "calls the core in-process" note. |
+| 2026-11-01 | Binary, symlinked and unreadable files are locked: no override can include them | They are facts about the file, not preferences; including them would put raw bytes or nothing in the snapshot. Too-large files stay overridable. |
+

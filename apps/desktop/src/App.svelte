@@ -297,7 +297,19 @@
     }
   }
 
+  // Coming back to the window (e.g. from an editor): rescan, so new and deleted files show up.
+  async function rescan() {
+    if (!root || job) return;
+    try {
+      await call("refresh", { root });
+      await reload();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   onMount(() => {
+    window.addEventListener("focus", () => void rescan());
     void onFolderDrop((path) => void openProject(path), (over) => (dropping = over));
     void connect().catch((e) => (engineError = String(e instanceof Error ? e.message : e)));
   });

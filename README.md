@@ -13,6 +13,10 @@ cargo test --workspace
 
 The binary is `target/release/snapshot` (`snapshot.exe` on Windows).
 
+## Desktop app
+
+`apps/desktop` is a Windows app (Tauri 2 + Svelte) on the same engine: open or drop a project, pick files in a checkbox tree that explains every exclusion, watch a context-window gauge, preview each file as it will appear, then Generate, Copy or Save. Build the installer with `npm install` and `npm run app:build` in `apps/desktop`; see [apps/desktop/README.md](apps/desktop/README.md).
+
 ## VS Code extension
 
 `extensions/vscode` contains a VS Code extension built on the same engine (through `snapshot-server`, see [docs/protocol.md](docs/protocol.md)): a Snapshot view with a checkbox per file and the reason for every exclusion, a live token count in the status bar, and commands to generate, copy, snapshot changed files or open tabs. Build and install it with:
