@@ -52,7 +52,17 @@ pub struct Decision<'a> {
     pub overridden_by: Option<&'a str>,
 }
 
+/// Exclusions that are facts about the file, not preferences: no override can include it.
+fn is_fact(rule: &Option<Reason>) -> bool {
+    matches!(rule, Some(Reason::Binary | Reason::Symlink | Reason::Unreadable))
+}
+
 impl Decision<'_> {
+    /// True when no user choice can include this entry (binary, symlink, unreadable).
+    pub fn locked(&self) -> bool {
+        is_fact(&self.rule)
+    }
+
     /// Why it is in or out, for people: the rule, the override, or "" when the rules include it.
     pub fn why(&self) -> String {
         match (self.overridden_by, &self.rule) {
@@ -77,7 +87,8 @@ pub fn select<'a>(scan: &'a Scan, filters: &Filters, overrides: &'a Overrides) -
             // An include on an ancestor folder only cancels excludes above it: the rules stay in charge inside,
             // so checking a folder never pulls in ignored, binary or secret files. An exact include beats the rule.
             let over = find_override(&entry.path, overrides)
-                .filter(|(key, o)| **o == Override::Exclude || key.as_str() == entry.path);
+                .filter(|(key, o)| **o == Override::Exclude || key.as_str() == entry.path)
+                .filter(|_| !is_fact(&rule));
             Decision {
                 entry,
                 included: over.map_or(rule.is_none(), |(_, o)| *o == Override::Include),

@@ -49,7 +49,7 @@ Drops cached scans of `root` (call after files change).
 
 ### `children {root, path, settings}` → `[node]`
 One folder level; `path` `""` is the root. Each node:
-`{path, name, isDir, state: "checked" | "unchecked" | "partial", reason?}`. `reason` is the human explanation (`"default ignore (`node_modules/`)"`, `"user override on src (rule: ...)"`). A folder is `partial` when some files below it are included and some not.
+`{path, name, isDir, state: "checked" | "unchecked" | "partial", reason?, locked}`; `locked` is true for binary, symlinked or unreadable entries, which no override can include. `reason` is the human explanation (`"default ignore (`node_modules/`)"`, `"user override on src (rule: ...)"`). A folder is `partial` when some files below it are included and some not.
 
 ### `explain {root, path, settings}` → `{included, reason?, overriddenBy?, inside?}`
 `inside` is set when the path lies in an excluded folder that was not scanned.

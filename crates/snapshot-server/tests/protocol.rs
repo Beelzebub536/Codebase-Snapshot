@@ -426,3 +426,14 @@ fn generate_can_return_text() {
     let g = s.result("generate", json!({"root": t.path(), "settings": {}, "text": true}));
     assert!(g["text"].as_str().unwrap().contains("### `src/a.rs`"));
 }
+
+#[test]
+fn binary_node_is_locked() {
+    let t = fixture();
+    fs::write(t.path().join("x.bin"), b"a\x00b").unwrap();
+    let mut s = Server::started();
+    let c = children(&mut s, t.path(), "", json!({"overrides": {"x.bin": "include"}}));
+    assert_eq!(node(&c, "x.bin")["locked"], true);
+    assert_eq!(node(&c, "x.bin")["state"], "unchecked");
+    assert_eq!(node(&c, "src")["locked"], false);
+}

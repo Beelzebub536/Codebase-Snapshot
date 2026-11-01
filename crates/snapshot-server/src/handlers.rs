@@ -317,6 +317,7 @@ fn node_json(d: &Decision, stats: &HashMap<&str, (usize, usize)>) -> Value {
         "isDir": e.is_dir,
         "state": state,
         "reason": (!why.is_empty()).then_some(why),
+        "locked": d.locked(),
     })
 }
 

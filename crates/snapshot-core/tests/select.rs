@@ -175,3 +175,17 @@ fn inherited_include_leaves_rules_in_charge() {
     assert_eq!(get(&nested, &Filters::default(), "src/sub/z.rs"), (true, None));
     assert_eq!(get(&nested, &Filters::default(), "src/a.rs"), (false, Some("src".into())));
 }
+
+#[test]
+fn binary_cannot_be_forced_in() {
+    let t = fixture(&[("x.bin", b"a\x00b"), ("big.txt", &[b'x'; 300])]);
+    let s = scan_of(&t);
+    let o: Overrides = [("x.bin".to_string(), Override::Include), ("big.txt".to_string(), Override::Include)].into();
+    let f = Filters { max_size: Some(100), ..Filters::default() };
+    let d = select(&s, &f, &o).unwrap();
+    let bin = find(&d, "x.bin");
+    assert!(!bin.included && bin.locked() && bin.overridden_by.is_none());
+    // too large is a preference, not a fact: the user may still add it
+    let big = find(&d, "big.txt");
+    assert!(big.included && !big.locked());
+}
