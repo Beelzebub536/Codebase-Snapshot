@@ -38,3 +38,11 @@ test("checking a folder sets it and clears overrides below it", () => {
 test("unchecking a file excludes just that file", () => {
   assert.deepEqual(toggle({}, "src/a.rs", false), { "src/a.rs": "exclude" });
 });
+
+test("desktop-only keys map onto scan and output", () => {
+  const values: Record<string, unknown> = { includeHidden: false, useIgnoreFiles: false, tree: false, whatChanged: true };
+  assert.deepEqual(layerFromSettings((k) => values[k] ?? null), {
+    output: { tree: false, what_changed: true },
+    scan: { include_hidden: false, use_ignore_files: false },
+  });
+});
