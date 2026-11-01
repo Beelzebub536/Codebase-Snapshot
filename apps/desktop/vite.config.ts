@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { defineConfig, type Plugin } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
@@ -21,7 +21,11 @@ function snapshotDevBridge(): Plugin {
           server.ws.send("snapshot:exit", `missing ${exe}: run \`cargo build -p snapshot-server\``);
           return undefined;
         }
-        const c = spawn(exe, [], { stdio: ["pipe", "pipe", "inherit"] });
+        // Run a copy: Windows locks a running .exe, which would stop cargo from rebuilding the server.
+        const copy = resolve(__dirname, "node_modules/.cache", basename(exe));
+        mkdirSync(dirname(copy), { recursive: true });
+        copyFileSync(exe, copy);
+        const c = spawn(copy, [], { stdio: ["pipe", "pipe", "inherit"] });
         createInterface({ input: c.stdout! }).on("line", (line) => server.ws.send("snapshot:line", line));
         c.on("exit", (code) => {
           server.ws.send("snapshot:exit", `snapshot-server exited (code ${code})`);

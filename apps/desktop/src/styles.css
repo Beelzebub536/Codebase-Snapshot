@@ -1,0 +1,171 @@
+/* Tokens: calm cool neutrals, one accent (from the app icon). Dark follows the OS unless the user picks one. */
+:root {
+  --paper: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #1c2130;
+  --muted: #687083;
+  --faint: #9aa1b1;
+  --line: #e2e5eb;
+  --hover: #eef0f4;
+  --accent: #4f5ad6;
+  --accent-ink: #ffffff;
+  --accent-soft: #e8eafb;
+  --warn: #b45309;
+  --danger: #c2362b;
+  --focus: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --text: 14px;
+  --small: 12.5px;
+  --row: 30px;
+  --radius: 8px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #14161c;
+    --surface: #1b1e26;
+    --ink: #e5e7ed;
+    --muted: #8e95a6;
+    --faint: #626a7d;
+    --line: #2a2e39;
+    --hover: #232733;
+    --accent: #8e97ff;
+    --accent-ink: #14161c;
+    --accent-soft: #272b47;
+    --warn: #e5a046;
+    --danger: #f07167;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --paper: #14161c;
+  --surface: #1b1e26;
+  --ink: #e5e7ed;
+  --muted: #8e95a6;
+  --faint: #626a7d;
+  --line: #2a2e39;
+  --hover: #232733;
+  --accent: #8e97ff;
+  --accent-ink: #14161c;
+  --accent-soft: #272b47;
+  --warn: #e5a046;
+  --danger: #f07167;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+/* An app window, not a page: only the panes inside it scroll. */
+html,
+body {
+  overflow: hidden;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 var(--text) / 1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--hover);
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+  padding: 7px 18px;
+}
+
+button.primary:hover {
+  filter: brightness(1.06);
+}
+
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+button.quiet:hover {
+  background: var(--hover);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+select,
+input[type="text"],
+input[type="number"],
+input[type="search"],
+textarea {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

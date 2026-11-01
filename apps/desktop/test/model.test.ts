@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { flatten, windowOf, type TreeNode } from "../src/lib/tree";
+import { flatten, heavyFiles, reasonText, windowOf, type TreeNode } from "../src/lib/tree";
 import { addRecent } from "../src/lib/recent";
 import { loadProject, saveProject } from "../src/lib/settings";
 
@@ -77,5 +77,31 @@ describe("project settings", () => {
     };
     expect(loadProject("C:/a", store)).toEqual({ options: {}, overrides: {} });
     expect(() => saveProject("C:/a", { options: {}, overrides: {} }, store)).not.toThrow();
+  });
+});
+
+describe("reason text", () => {
+  const node = (path: string, state: TreeNode["state"], reason?: string): TreeNode => ({ path, name: path, isDir: false, state, reason });
+  test("drops the CLI's backticks", () => {
+    expect(reasonText(node("node_modules", "unchecked", "default ignore (`node_modules/`)"))).toBe("default ignore (node_modules/)");
+  });
+  test("names user choices in plain words", () => {
+    expect(reasonText(node("src/a.rs", "unchecked", "user override on src/a.rs"))).toBe("unchecked by you");
+    expect(reasonText(node("src/a.rs", "unchecked", "user override on src"))).toBe("in a folder you unchecked");
+    expect(reasonText(node("a.log", "checked", "user override on a.log (rule: ignored by .gitignore (`*.log`))"))).toBe(
+      "added by you, normally ignored by .gitignore (*.log)",
+    );
+    expect(reasonText(node("a.rs", "checked", "user override on a.rs"))).toBeUndefined();
+  });
+});
+
+describe("heavy files", () => {
+  test("only files over 5% of the total, and only in projects with more than 10 files", () => {
+    const heaviest = [
+      { path: "big.rs", tokens: 600 },
+      { path: "mid.rs", tokens: 40 },
+    ];
+    expect([...heavyFiles(heaviest, 1000, 50)]).toEqual(["big.rs"]);
+    expect([...heavyFiles(heaviest, 1000, 5)]).toEqual([]);
   });
 });
