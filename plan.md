@@ -9,8 +9,9 @@ What is being built, in what order, and where each phase's detailed plan lives. 
 | 2 | Decode, strip comments (tree-sitter), transform, 4 output formats, writer | done, reviewed, fixed | [docs/plans/phase-2.md](docs/plans/phase-2.md) |
 | 3 | Token counts, git changed-files mode, `.snapshot.toml` + profiles | done, reviewed, fixed | [docs/plans/phase-3.md](docs/plans/phase-3.md) |
 | 4 | `snapshot-server` (JSON-RPC) + VS Code extension | done, reviewed, fixed | [docs/plans/phase-4.md](docs/plans/phase-4.md) |
+| 5 | Desktop app (Tauri 2 + Svelte, Windows installer) | **in progress** | [docs/plans/phase-5.md](docs/plans/phase-5.md) |
 | next | Publish the extension (needs your publisher account), CI on macOS/Linux | | |
-| later | Python library, desktop app | | |
+| later | Python library | | |
 
 ## How each phase runs
 
