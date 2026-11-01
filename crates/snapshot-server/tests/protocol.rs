@@ -341,3 +341,88 @@ fn running_jobs_answer_before_exit() {
         }
     }
 }
+
+#[test]
+fn find_matches_any_depth() {
+    let t = fixture();
+    let mut s = Server::started();
+    let found = s.result("find", json!({"root": t.path(), "query": "A.RS", "settings": {}}));
+    let paths: Vec<&str> = found.as_array().unwrap().iter().map(|n| n["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["src/a.rs"]);
+    assert_eq!(found[0]["state"], "checked");
+}
+
+#[test]
+fn find_is_capped() {
+    let t = tempfile::tempdir().unwrap();
+    for i in 0..300 {
+        fs::write(t.path().join(format!("f{i}.txt")), "x").unwrap();
+    }
+    let mut s = Server::started();
+    let found = s.result("find", json!({"root": t.path(), "query": "f", "settings": {}}));
+    assert_eq!(found.as_array().unwrap().len(), 200);
+}
+
+#[test]
+fn preview_shows_transformed_text() {
+    let t = fixture();
+    fs::write(t.path().join("src/a.rs"), "// hi\nfn a() {}\n").unwrap();
+    let mut s = Server::started();
+    let p = s.result("preview", json!({"root": t.path(), "path": "src/a.rs", "settings": {}}));
+    assert_eq!(p["included"], true);
+    assert_eq!(p["language"], "rust");
+    assert_eq!(p["text"], "fn a() {}\n");
+    assert!(p["tokens"].as_u64().unwrap() > 0);
+}
+
+#[test]
+fn preview_excluded_file_gives_reason() {
+    let t = fixture();
+    fs::write(t.path().join("x.bin"), b"a\x00b").unwrap();
+    fs::write(t.path().join(".env"), "SECRET=1").unwrap();
+    let mut s = Server::started();
+    let p = s.result("preview", json!({"root": t.path(), "path": "x.bin", "settings": {}}));
+    assert_eq!(p["included"], false);
+    assert_eq!(p["reason"], "binary");
+    assert!(p.get("text").is_none_or(Value::is_null), "{p}");
+    let inside = s.result("preview", json!({"root": t.path(), "path": "node_modules/x.js", "settings": {}}));
+    assert!(inside["reason"].as_str().unwrap().starts_with("inside node_modules/"), "{inside}");
+    let never = s.request("preview", json!({"root": t.path(), "path": ".env", "settings": {}}));
+    assert!(never["error"]["message"].as_str().unwrap().contains("not in the scan"), "{never}");
+}
+
+#[test]
+fn profiles_lists_names() {
+    let t = fixture();
+    fs::write(t.path().join(".snapshot.toml"), "[profiles.small.output]\ntree = false\n").unwrap();
+    let mut s = Server::started();
+    assert_eq!(s.result("profiles", json!({"root": t.path()})), json!(["small"]));
+}
+
+#[test]
+fn ignore_file_round_trip() {
+    let t = fixture();
+    let mut s = Server::started();
+    assert_eq!(s.result("ignoreFile", json!({"root": t.path()}))["text"], "");
+    children(&mut s, t.path(), "src", json!({})); // fills the scan cache
+    s.result("saveIgnoreFile", json!({"root": t.path(), "text": "*.rs\n"}));
+    assert_eq!(s.result("ignoreFile", json!({"root": t.path()}))["text"], "*.rs\n");
+    let c = children(&mut s, t.path(), "src", json!({}));
+    assert_eq!(node(&c, "a.rs")["reason"], "ignored by .snapshotignore (`*.rs`)");
+}
+
+#[test]
+fn count_has_file_tokens() {
+    let t = fixture();
+    let mut s = Server::started();
+    let c = s.result("count", json!({"root": t.path(), "settings": {}}));
+    assert!(c["fileTokens"]["src/a.rs"].as_u64().unwrap() > 0, "{c}");
+}
+
+#[test]
+fn generate_can_return_text() {
+    let t = fixture();
+    let mut s = Server::started();
+    let g = s.result("generate", json!({"root": t.path(), "settings": {}, "text": true}));
+    assert!(g["text"].as_str().unwrap().contains("### `src/a.rs`"));
+}

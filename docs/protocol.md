@@ -54,13 +54,25 @@ One folder level; `path` `""` is the root. Each node:
 ### `explain {root, path, settings}` → `{included, reason?, overriddenBy?, inside?}`
 `inside` is set when the path lies in an excluded folder that was not scanned.
 
+### `find {root, query, settings, limit?}` → `[node]`
+Entries at any depth whose path contains `query` (case-insensitive), in scan order, at most `limit` (default 200). Same node shape as `children`.
+
+### `preview {root, path, settings}` → `{included, reason?, language?, text?, tokens?}`
+For an included file: `text` is the file exactly as it will appear in the snapshot (decoded, comments stripped, whitespace rules applied) and `tokens` its count. Otherwise only `reason`. Secrets on the never-list give the error "not in the scan".
+
+### `profiles {root}` → `[name]`
+Profile names from the user config and `.snapshot.toml`.
+
+### `ignoreFile {root}` → `{text}` / `saveIgnoreFile {root, text}` → `null`
+Read or write `<root>/.snapshotignore` (only that file). Saving drops the cached scan so the next request applies the new rules.
+
 ### `count {root, settings}` → summary (no `output`)
 Runs the full pipeline without writing; for live token counts.
 
 ### `generate {root, settings, output?}` → summary
 Writes the snapshot to `output` (default `<root>/codebase_snapshot.<ext>`); the output file is never part of its own input. On error or cancel, a partial file is removed.
 
-Summary: `{output, files, lines, bytes, tokens, exact, model, contextWindow, percent, heaviest: [{path, tokens}] (top 10), warnings: [{path, message}]}`.
+Summary: `{output, files, lines, bytes, tokens, exact, model, contextWindow, percent, heaviest: [{path, tokens}] (top 10), fileTokens: {path: tokens}, warnings: [{path, message}]}`. With `text: true`, `generate` also returns `text`: the whole snapshot.
 
 ### `cancel {requestId}` → `null`
 Cancels a running `count` or `generate`; that request then fails with message `cancelled`. Unknown or finished ids are ignored.

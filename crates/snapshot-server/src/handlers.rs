@@ -13,8 +13,11 @@ use snapshot_core::config::{Layer, load, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
 use snapshot_core::tokens::{Model, model_names};
 use snapshot_core::{
-    Control, Filters, Options, Override, Overrides, Scan, ScanOptions, Summary, explain, generate_with, relative_to, scan, select,
+    Control, Decision, Filters, Options, Override, Overrides, Scan, ScanOptions, Summary, explain, generate_with, relative_to,
+    scan, select,
 };
+use snapshot_core::decode::decode;
+use snapshot_core::transform::transform;
 
 use crate::{Error, Out, PROTOCOL_VERSION};
 
@@ -59,6 +62,11 @@ impl State {
             "children" => self.children(p),
             "explain" => self.explain(p),
             "models" => self.models(p),
+            "find" => self.find(p),
+            "preview" => self.preview(p),
+            "profiles" => self.profiles(p),
+            "ignoreFile" => self.ignore_file(p),
+            "saveIgnoreFile" => self.save_ignore_file(p),
             "cancel" => self.cancel(p),
             "count" | "generate" => match self.start_job(method, p, id, out) {
                 Ok(()) => return None,
@@ -91,40 +99,65 @@ impl State {
         let ctx = self.prepare(p)?;
         let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
         let dir = str_param(p, "path")?.trim_matches('/');
+        let stats = folder_stats(&decisions);
+        Ok(decisions.iter().filter(|d| parent(&d.entry.path) == dir).map(|d| node_json(d, &stats)).collect())
+    }
 
-        // (included files, all files) below every folder.
-        let mut stats: HashMap<&str, (usize, usize)> = HashMap::new();
-        for d in decisions.iter().filter(|d| !d.entry.is_dir) {
-            let path = d.entry.path.as_str();
-            for (slash, _) in path.match_indices('/') {
-                let s = stats.entry(&path[..slash]).or_default();
-                s.0 += usize::from(d.included);
-                s.1 += 1;
-            }
-        }
-        let nodes: Vec<Value> = decisions
+    /// Any entry whose path contains `query` (case-insensitive), at any depth, at most `limit`.
+    fn find(&mut self, p: &Value) -> Result<Value, Error> {
+        let ctx = self.prepare(p)?;
+        let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
+        let query = str_param(p, "query")?.to_lowercase();
+        let limit = p.get("limit").and_then(Value::as_u64).unwrap_or(200) as usize;
+        let stats = folder_stats(&decisions);
+        Ok(decisions
             .iter()
-            .filter(|d| parent(&d.entry.path) == dir)
-            .map(|d| {
-                let e = d.entry;
-                let state = match (e.is_dir, stats.get(e.path.as_str())) {
-                    (true, Some(&(0, _))) => "unchecked",
-                    (true, Some(&(inc, all))) if inc == all => "checked",
-                    (true, Some(_)) => "partial",
-                    _ if d.included => "checked",
-                    _ => "unchecked",
-                };
-                let why = d.why();
-                json!({
-                    "path": e.path,
-                    "name": e.path.rsplit('/').next().unwrap_or(&e.path),
-                    "isDir": e.is_dir,
-                    "state": state,
-                    "reason": (!why.is_empty()).then_some(why),
-                })
-            })
-            .collect();
-        Ok(Value::Array(nodes))
+            .filter(|d| d.entry.path.to_lowercase().contains(&query))
+            .take(limit)
+            .map(|d| node_json(d, &stats))
+            .collect())
+    }
+
+    /// One file as it will appear in the snapshot, or why it won't.
+    fn preview(&mut self, p: &Value) -> Result<Value, Error> {
+        let ctx = self.prepare(p)?;
+        let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
+        let path = str_param(p, "path")?;
+        let d = explain(&decisions, path).ok_or_else(|| format!("{path} is not in the scan"))?;
+        let why = d.why();
+        if d.entry.path != path.replace('\\', "/").trim_end_matches('/') {
+            return Ok(json!({"included": false, "reason": format!("inside {}/, {why}", d.entry.path)}));
+        }
+        if !d.included || d.entry.is_dir {
+            return Ok(json!({"included": d.included, "reason": (!why.is_empty()).then_some(why)}));
+        }
+        let bytes = std::fs::read(ctx.scan.root.join(&d.entry.path)).map_err(|e| format!("{path}: {e}"))?;
+        let (text, _) = decode(&bytes);
+        let (text, _) = transform(&text, d.entry.language, &ctx.options.transform);
+        Ok(json!({"included": true, "language": d.entry.language, "tokens": ctx.model.count(&text), "text": text}))
+    }
+
+    fn profiles(&mut self, p: &Value) -> Result<Value, Error> {
+        let root = absolute(str_param(p, "root")?)?;
+        let (layer, _) = load(&root, user_config_dir().as_deref(), None)?;
+        Ok(json!(layer.profiles.keys().collect::<Vec<_>>()))
+    }
+
+    fn ignore_file(&mut self, p: &Value) -> Result<Value, Error> {
+        let path = snapshot_ignore(p)?;
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{}: {e}", path.display()).into()),
+        };
+        Ok(json!({"text": text}))
+    }
+
+    /// Writes `<root>/.snapshotignore` and nothing else, then rescans on the next request.
+    fn save_ignore_file(&mut self, p: &Value) -> Result<Value, Error> {
+        let path = snapshot_ignore(p)?;
+        std::fs::write(&path, str_param(p, "text")?).map_err(|e| format!("{}: {e}", path.display()))?;
+        self.refresh(p)
     }
 
     fn explain(&mut self, p: &Value) -> Result<Value, Error> {
@@ -172,6 +205,7 @@ impl State {
         if let Some(rel) = output.as_deref().and_then(|o| relative_to(&ctx.root, o)) {
             ctx.overrides.insert(rel, Override::Exclude);
         }
+        let want_text = p.get("text").and_then(Value::as_bool).unwrap_or(false);
         let key = id.to_string();
         let notify = out.clone();
         let progress_id = id.clone();
@@ -186,7 +220,7 @@ impl State {
         let (jobs, out) = (self.jobs.clone(), out.clone());
         self.workers.retain(|w| !w.is_finished());
         self.workers.push(std::thread::spawn(move || {
-            let result = catch_unwind(AssertUnwindSafe(|| run_job(&ctx, output.as_ref(), &control)))
+            let result = catch_unwind(AssertUnwindSafe(|| run_job(&ctx, output.as_ref(), want_text, &control)))
                 .unwrap_or_else(|_| Err(Error::new(-32603, "internal error while generating")));
             jobs.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
             out.reply(&id, result);
@@ -243,6 +277,49 @@ impl State {
     }
 }
 
+/// `<root>/.snapshotignore`; `root` must be an existing folder.
+fn snapshot_ignore(p: &Value) -> Result<PathBuf, Error> {
+    let root = absolute(str_param(p, "root")?)?;
+    if !root.is_dir() {
+        return Err(format!("{} is not a folder", root.display()).into());
+    }
+    Ok(root.join(".snapshotignore"))
+}
+
+/// (included files, all files) below every folder.
+fn folder_stats<'a>(decisions: &'a [Decision]) -> HashMap<&'a str, (usize, usize)> {
+    let mut stats: HashMap<&str, (usize, usize)> = HashMap::new();
+    for d in decisions.iter().filter(|d| !d.entry.is_dir) {
+        let path = d.entry.path.as_str();
+        for (slash, _) in path.match_indices('/') {
+            let s = stats.entry(&path[..slash]).or_default();
+            s.0 += usize::from(d.included);
+            s.1 += 1;
+        }
+    }
+    stats
+}
+
+/// A tree node: checkbox state (folders aggregate their files) and the reason when excluded.
+fn node_json(d: &Decision, stats: &HashMap<&str, (usize, usize)>) -> Value {
+    let e = d.entry;
+    let state = match (e.is_dir, stats.get(e.path.as_str())) {
+        (true, Some(&(0, _))) => "unchecked",
+        (true, Some(&(inc, all))) if inc == all => "checked",
+        (true, Some(_)) => "partial",
+        _ if d.included => "checked",
+        _ => "unchecked",
+    };
+    let why = d.why();
+    json!({
+        "path": e.path,
+        "name": e.path.rsplit('/').next().unwrap_or(&e.path),
+        "isDir": e.is_dir,
+        "state": state,
+        "reason": (!why.is_empty()).then_some(why),
+    })
+}
+
 fn settings_layer(settings: &Value) -> Result<Layer, Error> {
     match settings.get("layer") {
         Some(l) => Ok(serde_json::from_value(l.clone()).map_err(|e| format!("settings.layer: {e}"))?),
@@ -262,7 +339,7 @@ fn parent(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-fn run_job(ctx: &Ctx, output: Option<&PathBuf>, control: &Control) -> Result<Value, Error> {
+fn run_job(ctx: &Ctx, output: Option<&PathBuf>, want_text: bool, control: &Control) -> Result<Value, Error> {
     let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
     let summary = match output {
         None => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut std::io::sink(), control),
@@ -285,7 +362,12 @@ fn run_job(ctx: &Ctx, output: Option<&PathBuf>, control: &Control) -> Result<Val
         }
     }
     .map_err(|e| e.to_string())?;
-    Ok(summary_json(&summary, &ctx.model, output))
+    let mut json = summary_json(&summary, &ctx.model, output);
+    if let (Some(path), true) = (output, want_text) {
+        // For "Copy": the whole snapshot, read back from the file just written.
+        json["text"] = json!(std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?);
+    }
+    Ok(json)
 }
 
 fn summary_json(s: &Summary, model: &Model, output: Option<&PathBuf>) -> Value {
@@ -303,6 +385,7 @@ fn summary_json(s: &Summary, model: &Model, output: Option<&PathBuf>) -> Value {
         "contextWindow": model.context_window,
         "percent": model.percent(s.tokens),
         "heaviest": heaviest.iter().map(|(p, t)| json!({"path": p, "tokens": t})).collect::<Vec<_>>(),
+        "fileTokens": s.file_tokens.iter().map(|(p, t)| (p.clone(), json!(t))).collect::<serde_json::Map<_, _>>(),
         "warnings": s.warnings.iter().map(|w| json!({"path": w.path, "message": w.message})).collect::<Vec<_>>(),
     })
 }
