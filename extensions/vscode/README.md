@@ -12,7 +12,7 @@ Pack your codebase into one clean file for pasting into an AI assistant. Pick fi
 - Comments are stripped with real parsers for 17 languages; files that don't parse are kept unchanged.
 - Reads `.gitignore`, `.snapshotignore` and `.snapshot.toml` (see `docs/config.md` in the snapshot repository). Multi-root workspaces are supported.
 
-Your selection is stored per workspace. Folders excluded by a rule (`node_modules`, `.git`, anything in `.gitignore`) can't be checked in the tree; change the rule to include them.
+Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, ...) are not shown at all and can never be picked. Your selection is stored per workspace. Folders excluded by a rule (`node_modules`, `.git`, anything in `.gitignore`) can't be checked in the tree; change the rule to include them.
 
 ## Settings
 

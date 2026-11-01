@@ -18,3 +18,4 @@
 - CLI: `--model`, `--profile`, `--json` summary, `--completions`.
 - `snapshot-server`: JSON-RPC 2.0 over stdio (docs/protocol.md) with folder-level tree state, explain, count, generate, progress and cancel.
 - VS Code extension: Snapshot tree view with checkboxes and exclusion reasons, live token count in the status bar, generate / generate and copy / changed files / open tabs, Explorer include/exclude, settings that layer over `.snapshot.toml`. Packaged as a platform VSIX.
+- Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, Terraform state, ...) are never scanned, listed or included, whatever the settings.

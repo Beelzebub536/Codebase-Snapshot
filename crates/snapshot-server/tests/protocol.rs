@@ -177,6 +177,7 @@ fn folder_toggle_round_trip() {
     fs::write(t.path().join("src/d.bin"), b"a\x00b").unwrap();
     let mut s = Server::started();
     let before = children(&mut s, t.path(), "src", json!({}));
+    assert!(!before.as_array().unwrap().iter().any(|n| n["name"] == ".env"), "secret listed: {before}");
     let off = children(&mut s, t.path(), "src", json!({"overrides": {"src": "exclude"}}));
     assert!(off.as_array().unwrap().iter().all(|n| n["state"] == "unchecked"), "{off}");
     // What the extension's toggle() sends when the folder is checked again.

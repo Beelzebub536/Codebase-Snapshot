@@ -14,6 +14,7 @@ const GIT_IGNORE: &str = ".gitignore";
 pub(crate) struct IgnoreStack {
     root: PathBuf,
     defaults: Gitignore,
+    never: Gitignore,
     levels: Vec<Level>,
 }
 
@@ -35,7 +36,17 @@ impl IgnoreStack {
             warnings.push(Warning { path: "(default ignores)".into(), message: e.to_string() });
             Gitignore::empty()
         });
-        IgnoreStack { root: root.to_path_buf(), defaults, levels: Vec::new() }
+        let mut b = builder(root);
+        for line in crate::defaults::NEVER.lines() {
+            b.add_line(None, line).expect("built-in NEVER patterns are valid");
+        }
+        let never = b.build().expect("built-in NEVER patterns are valid");
+        IgnoreStack { root: root.to_path_buf(), defaults, never, levels: Vec::new() }
+    }
+
+    /// On the built-in secrets list: checked before every other rule and cannot be overridden.
+    pub fn never(&self, abs: &Path, is_dir: bool) -> bool {
+        self.never.matched(abs, is_dir).is_ignore()
     }
 
     /// Load `.snapshotignore` and `.gitignore` from `dir` (absolute) as level `depth`.
@@ -185,19 +196,15 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_lowest_and_env_example_survives() {
+    fn defaults_are_lowest() {
         let t = tree(&[("x", b"")]);
         let (s, _) = stack(t.path(), crate::defaults::DEFAULT_IGNORES);
-        assert_eq!(
-            s.check(&t.path().join(".env"), false),
-            Some(Reason::DefaultIgnore { pattern: ".env".into() })
-        );
-        assert_eq!(s.check(&t.path().join(".env.example"), false), None);
+        assert_eq!(s.check(&t.path().join("a.log"), false), Some(Reason::DefaultIgnore { pattern: "*.log".into() }));
         assert!(s.check(&t.path().join("web/node_modules"), true).is_some());
 
-        let t = tree(&[(".gitignore", b"!.env")]);
+        let t = tree(&[(".gitignore", b"!a.log")]);
         let (s, _) = stack(t.path(), crate::defaults::DEFAULT_IGNORES);
-        assert_eq!(s.check(&t.path().join(".env"), false), None);
+        assert_eq!(s.check(&t.path().join("a.log"), false), None);
     }
 
     #[test]

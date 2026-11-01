@@ -32,7 +32,7 @@ fn dotfiles_included_by_default() {
     let s = scan(t.path(), &ScanOptions::default()).unwrap();
     assert_eq!(entry(&s.entries, ".github/workflows/ci.yml").excluded, None);
     assert_eq!(entry(&s.entries, ".env.example").excluded, None);
-    assert!(entry(&s.entries, ".env").excluded.is_some());
+    assert!(!s.entries.iter().any(|e| e.path == ".env"));
 }
 
 #[test]
@@ -126,4 +126,41 @@ fn non_utf8_ignore_line_keeps_other_lines() {
     let t = fixture(&[(".gitignore", b"# caf\xe9 notes\n*.tmp\n"), ("a.tmp", b"")]);
     let s = scan(t.path(), &ScanOptions::default()).unwrap();
     assert!(entry(&s.entries, "a.tmp").excluded.is_some());
+}
+
+/// Secrets are never listed: no ignore file, flag, config or override can bring them back.
+#[test]
+fn never_list_is_never_listed() {
+    let t = fixture(&[
+        (".gitignore", b"!.env\n!*.pem\n"),
+        (".env", b"SECRET=1"),
+        (".env.local", b"SECRET=1"),
+        (".env.example", b"KEY="),
+        (".env.sample", b"KEY="),
+        ("keys/id_rsa", b"private"),
+        ("keys/id_rsa.pub", b"public"),
+        ("cert.pem", b"cert"),
+        ("server.key", b"key"),
+        (".ssh/config", b"Host x"),
+        (".aws/credentials", b"secret"),
+        (".aws/config", b"region"),
+        ("infra/terraform.tfstate", b"{}"),
+        (".npmrc", b"//registry:_authToken=x"),
+        ("a.rs", b""),
+    ]);
+    let all_rules_off = ScanOptions { use_ignore_files: false, include_hidden: true, default_ignores: String::new() };
+    for opts in [ScanOptions::default(), all_rules_off] {
+        let s = scan(t.path(), &opts).unwrap();
+        let paths: Vec<&str> = s.entries.iter().map(|e| e.path.as_str()).collect();
+        for never in [".env", ".env.local", "keys/id_rsa", "cert.pem", "server.key", ".ssh", ".aws/credentials", "infra/terraform.tfstate", ".npmrc"] {
+            assert!(!paths.contains(&never), "{never} listed: {paths:?}");
+        }
+        for kept in [".env.example", ".env.sample", "keys/id_rsa.pub", ".aws/config", "a.rs"] {
+            assert!(paths.contains(&kept), "{kept} missing: {paths:?}");
+        }
+        // An override cannot pick what was never listed.
+        let o: snapshot_core::Overrides = [(".env".to_string(), snapshot_core::Override::Include)].into();
+        let d = snapshot_core::select(&s, &snapshot_core::Filters::default(), &o).unwrap();
+        assert!(d.iter().all(|d| d.entry.path != ".env"));
+    }
 }

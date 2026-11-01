@@ -11,6 +11,8 @@ snapshot reads settings from up to two TOML files, then a profile, then command-
 
 Unknown keys print a warning and are ignored. A key with the wrong type is an error that names the file, key and line.
 
+Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, Terraform state, ...; the `NEVER` list in `crates/snapshot-core/src/defaults.rs`) are never scanned. No key, profile, flag or override below can include them.
+
 ## Keys
 
 | Key | Type | Default | Meaning |

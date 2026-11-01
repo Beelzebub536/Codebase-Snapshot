@@ -75,7 +75,7 @@ Selection options:
 | `--include GLOB` | Only include matching paths (repeatable) |
 | `--exclude GLOB` | Exclude matching paths; beats `--include` (repeatable) |
 | `--no-ignore-files` | Don't read `.gitignore` / `.snapshotignore` |
-| `--no-defaults` | Don't apply the built-in ignore list (`node_modules/`, `.git/`, `.env`, lock files, ...) |
+| `--no-defaults` | Don't apply the built-in ignore list (`node_modules/`, `.git/`, lock files, ...) |
 | `--no-hidden` | Exclude dot-files and dot-folders |
 
 Examples:
@@ -91,6 +91,8 @@ excluded  target/  ignored by .gitignore (`/target`)
 $ snapshot . --explain target/debug/app.exe
 target/debug/app.exe: excluded: inside target/, ignored by .gitignore (`/target`)
 ```
+
+Secrets are never included: `.env` files (except `.env.example` / `.sample` / `.template`), private keys and certificates (`*.pem`, `*.key`, `id_rsa`, ...), `.ssh/`, `.aws/credentials`, `.npmrc`, `.netrc`, Terraform state and similar are left out of the scan entirely, whatever the settings. The full list is `NEVER` in [crates/snapshot-core/src/defaults.rs](crates/snapshot-core/src/defaults.rs).
 
 Ignore rules, highest priority first: `.snapshotignore` files, then `.gitignore` files (deeper folders win; `!pattern` re-includes), then the built-in list. Exit codes: 0 ok, 1 error, 2 bad arguments.
 

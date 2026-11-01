@@ -80,6 +80,13 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
         };
         stack.truncate(e.depth());
         let is_dir = e.file_type().is_dir();
+        // Secrets are left out of the scan itself, so nothing downstream can show or pick them.
+        if stack.never(e.path(), is_dir) {
+            if is_dir {
+                it.skip_current_dir();
+            }
+            continue;
+        }
         let excluded = if e.path_is_symlink() {
             Some(Reason::Symlink)
         } else if !opts.include_hidden && e.file_name().to_string_lossy().starts_with('.') {
