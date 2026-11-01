@@ -437,3 +437,44 @@ fn binary_node_is_locked() {
     assert_eq!(node(&c, "x.bin")["state"], "unchecked");
     assert_eq!(node(&c, "src")["locked"], false);
 }
+
+#[test]
+fn copy_writes_no_file() {
+    let t = fixture();
+    let mut s = Server::started();
+    let g = s.result("generate", json!({"root": t.path(), "settings": {}, "text": true}));
+    assert!(g["text"].as_str().unwrap().contains("### `src/a.rs`"));
+    assert!(g["output"].is_null(), "{g}");
+    assert!(!t.path().join("codebase_snapshot.md").exists());
+}
+
+#[test]
+fn count_reuses_the_cached_scan() {
+    // Counting runs after every click: it must not rescan the project. Focus and generate rescan.
+    let t = fixture();
+    let mut s = Server::started();
+    let before = s.result("count", json!({"root": t.path(), "settings": {}}))["files"].clone();
+    fs::write(t.path().join("src/c.rs"), "fn c() {}\n").unwrap();
+    assert_eq!(s.result("count", json!({"root": t.path(), "settings": {}}))["files"], before);
+    s.result("refresh", json!({"root": t.path()}));
+    assert_ne!(s.result("count", json!({"root": t.path(), "settings": {}}))["files"], before);
+}
+
+#[test]
+fn symlinked_ignore_file_is_refused() {
+    let t = fixture();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("precious.txt");
+    fs::write(&target, "keep me").unwrap();
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&target, t.path().join(".snapshotignore"));
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(&target, t.path().join(".snapshotignore"));
+    if linked.is_err() {
+        return eprintln!("cannot create symlinks here (Windows needs Developer Mode); skipping");
+    }
+    let mut s = Server::started();
+    assert!(s.request("ignoreFile", json!({"root": t.path()}))["error"].is_object());
+    assert!(s.request("saveIgnoreFile", json!({"root": t.path(), "text": "x"}))["error"].is_object());
+    assert_eq!(fs::read_to_string(&target).unwrap(), "keep me");
+}

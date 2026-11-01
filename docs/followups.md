@@ -38,3 +38,18 @@ Minor findings from the four whole-phase reviews, deliberately not fixed yet (cr
 - changing snapshot.serverPath does not restart the running server
 - no virtualWorkspaces capability declared (no clear message in virtual workspaces)
 - CLI writes the output file directly (an I/O error mid-write loses the previous snapshot); server now uses temp+rename
+
+## Phase 5 (desktop app)
+
+- Server: `count` still returns every file's token count in one message (20k files: hundreds of KB); page it or send only visible paths.
+- Server: a cold first scan and `git` run on the reader thread, so the tree waits during the first scan of a big project.
+- Preview has no size cap: a too-large file added by override is sent and drawn whole.
+- Options show the built-in fallbacks, not the values `.snapshot.toml` set (e.g. `tree = false` still shows checked).
+- Switching project during a generate does not cancel it; the result appears in the new project.
+- Two banners when the engine dies during a generate.
+- Ctrl+Enter inside the `.snapshotignore` editor starts a generate; Esc closes it and drops unsaved edits; dialogs don't trap or return focus.
+- Tree: no `aria-setsize` / `aria-posinset`; after a wheel scroll `aria-activedescendant` can name an unrendered row; in search results ArrowRight on a folder does nothing visible; a rule-pruned folder can be "expanded" to an empty list.
+- Dev bridge: each engine restart adds listeners that are never removed (dev only).
+- Per-project settings are keyed by the raw path, so `C:\x` and `c:/x` keep separate selections.
+- The `.snapshotignore` symlink refusal is untested on this machine (creating symlinks needs Developer Mode on Windows).
+- The opener scope `**/*.md` etc. is unverified in the real window: if "Open" fails there, the pattern needs adjusting.

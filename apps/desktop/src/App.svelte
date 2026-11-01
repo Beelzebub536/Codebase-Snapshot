@@ -1,7 +1,7 @@
 <script lang="ts">
   // App state and every call to snapshot-server. Components below only display and report.
   import { onMount } from "svelte";
-  import { Rpc } from "./lib/rpc";
+  import { engine } from "./lib/engine";
   import { devTransport, inTauri, sidecarTransport } from "./lib/transport";
   import { flatten, heavyFiles, reasonText, type TreeNode } from "./lib/tree";
   import { addRecent, loadRecent, saveRecent } from "./lib/recent";
@@ -18,7 +18,6 @@
   import IgnoreEditor from "./components/IgnoreEditor.svelte";
   import type { Summary, PreviewData, Job } from "./lib/types";
 
-  let rpc = $state<Rpc | null>(null);
   let engineError = $state<string | null>(null);
   let error = $state<string | null>(null);
 
@@ -83,17 +82,17 @@
 
   const settings = () => settingsOf(project);
 
-  async function connect(): Promise<Rpc> {
-    if (rpc) return rpc;
-    const transport = inTauri() ? await sidecarTransport() : devTransport();
-    const r = await Rpc.connect(transport);
-    r.onExit((reason) => {
-      rpc = null;
+  const server = engine(
+    () => (inTauri() ? sidecarTransport() : devTransport()),
+    (reason) => {
       engineError = reason;
       job = null;
-    });
+    },
+  );
+
+  async function connect() {
+    const r = await server.get();
     engineError = null;
-    rpc = r;
     return r;
   }
 
@@ -107,6 +106,8 @@
 
   async function openProject(path: string) {
     const saved = loadProject(path);
+    // Git mode is per visit: a non-git folder must still open after a git one.
+    changedOnly = false;
     try {
       // Fetch first: a bad path fails here and the current project stays open.
       const nodes = await call<TreeNode[]>("children", { root: path, path: "", settings: settingsOf(saved) });
@@ -254,10 +255,12 @@
         if (p.requestId === id && job) job = { id, done: p.done, total: p.total };
       });
       try {
-        result = await done;
+        const summary = await done;
+        // Report success only once the clipboard took it: never "copied" next to an error.
+        if (action === "copy" && summary.text) await copyText(summary.text);
+        result = summary;
         resultAction = action;
-        if (action === "copy" && result.text) await copyText(result.text);
-        if (action === "open" && result.output && inTauri()) await openFile(result.output);
+        if (action === "open" && summary.output && inTauri()) await openFile(summary.output);
       } finally {
         off();
         job = null;
@@ -268,7 +271,9 @@
   }
 
   function cancel() {
-    if (job && rpc) void rpc.request("cancel", { requestId: job.id });
+    if (!job) return;
+    const requestId = job.id;
+    void server.get().then((r) => r.request("cancel", { requestId }));
   }
 
   async function chooseFolder() {

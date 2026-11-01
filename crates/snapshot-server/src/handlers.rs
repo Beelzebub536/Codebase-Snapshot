@@ -194,18 +194,22 @@ impl State {
     /// `count` and `generate` run on a worker thread so `cancel` can arrive; the worker sends the reply.
     fn start_job(&mut self, method: &str, p: &Value, id: Option<&Value>, out: &Out) -> Result<(), Error> {
         let id = id.cloned().ok_or_else(|| Error::new(-32600, format!("`{method}` needs an id")))?;
-        // Always from disk: the user may have saved, added or deleted files since the tree was listed.
-        self.refresh(p)?;
+        let generating = method == "generate";
+        // A snapshot is always built from disk. Counts run after every click, so they reuse the cached scan;
+        // clients call `refresh` when files may have changed (the desktop app does on window focus).
+        if generating {
+            self.refresh(p)?;
+        }
         let mut ctx = self.prepare(p)?;
-        let output = (method == "generate").then(|| {
-            p.get("output").and_then(Value::as_str).map(PathBuf::from).unwrap_or_else(|| {
-                ctx.root.join(format!("codebase_snapshot.{}", ctx.options.format.extension()))
-            })
+        let want_text = p.get("text").and_then(Value::as_bool).unwrap_or(false);
+        let output = p.get("output").and_then(Value::as_str).map(PathBuf::from);
+        // Copy (`text` without `output`) writes no file: it must not replace the snapshot on disk.
+        let output = (generating && !(want_text && output.is_none())).then(|| {
+            output.unwrap_or_else(|| ctx.root.join(format!("codebase_snapshot.{}", ctx.options.format.extension())))
         });
         if let Some(rel) = output.as_deref().and_then(|o| relative_to(&ctx.root, o)) {
             ctx.overrides.insert(rel, Override::Exclude);
         }
-        let want_text = p.get("text").and_then(Value::as_bool).unwrap_or(false);
         let key = id.to_string();
         let notify = out.clone();
         let progress_id = id.clone();
@@ -283,7 +287,12 @@ fn snapshot_ignore(p: &Value) -> Result<PathBuf, Error> {
     if !root.is_dir() {
         return Err(format!("{} is not a folder", root.display()).into());
     }
-    Ok(root.join(".snapshotignore"))
+    let path = root.join(".snapshotignore");
+    // A project could ship the file as a link to something else; reading or saving would then touch that file.
+    if path.symlink_metadata().is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!("{} is a link; edit the file it points to directly", path.display()).into());
+    }
+    Ok(path)
 }
 
 /// (included files, all files) below every folder.
@@ -342,7 +351,9 @@ fn parent(path: &str) -> &str {
 
 fn run_job(ctx: &Ctx, output: Option<&PathBuf>, want_text: bool, control: &Control) -> Result<Value, Error> {
     let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
+    let mut text = Vec::new();
     let summary = match output {
+        None if want_text => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut text, control),
         None => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut std::io::sink(), control),
         Some(path) => {
             // Write beside the target and rename on success: a cancelled or failed run keeps the previous snapshot,
@@ -364,9 +375,13 @@ fn run_job(ctx: &Ctx, output: Option<&PathBuf>, want_text: bool, control: &Contr
     }
     .map_err(|e| e.to_string())?;
     let mut json = summary_json(&summary, &ctx.model, output);
-    if let (Some(path), true) = (output, want_text) {
-        // For "Copy": the whole snapshot, read back from the file just written.
-        json["text"] = json!(std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?);
+    if want_text {
+        // The whole snapshot: built in memory for Copy, or read back from the file just written.
+        let text = match output {
+            None => String::from_utf8(text).map_err(|e| e.to_string())?,
+            Some(path) => std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?,
+        };
+        json["text"] = json!(text);
     }
     Ok(json)
 }

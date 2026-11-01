@@ -64,13 +64,13 @@ For an included file: `text` is the file exactly as it will appear in the snapsh
 Profile names from the user config and `.snapshot.toml`.
 
 ### `ignoreFile {root}` → `{text}` / `saveIgnoreFile {root, text}` → `null`
-Read or write `<root>/.snapshotignore` (only that file). Saving drops the cached scan so the next request applies the new rules.
+Read or write `<root>/.snapshotignore` (only that file; refused if it is a symlink). Saving drops the cached scan so the next request applies the new rules.
 
 ### `count {root, settings}` → summary (no `output`)
-Runs the full pipeline without writing; for live token counts.
+Runs the full pipeline without writing; for live token counts. Uses the cached scan (cheap enough to call after every click); call `refresh` when files may have changed.
 
 ### `generate {root, settings, output?}` → summary
-Writes the snapshot to `output` (default `<root>/codebase_snapshot.<ext>`); the output file is never part of its own input. On error or cancel, a partial file is removed.
+Rescans the project, then writes the snapshot to `output` (default `<root>/codebase_snapshot.<ext>`); the output file is never part of its own input. With `text: true` and no `output`, nothing is written: the snapshot comes back only as `text` (for Copy). On error or cancel, a partial file is removed.
 
 Summary: `{output, files, lines, bytes, tokens, exact, model, contextWindow, percent, heaviest: [{path, tokens}] (top 10), fileTokens: {path: tokens}, warnings: [{path, message}]}`. With `text: true`, `generate` also returns `text`: the whole snapshot.
 

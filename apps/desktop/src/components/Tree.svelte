@@ -144,6 +144,8 @@
         {@const node = row.node}
         {@const tokens = fileTokens[node.path]}
         {@const why = reasonText(node)}
+        <!-- Rows take no focus: the tree container keeps it and points at the row with aria-activedescendant. -->
+        <!-- svelte-ignore a11y_interactive_supports_focus -->
         <div
           id={rowId(i)}
           class="row"
@@ -157,9 +159,10 @@
           aria-checked={node.state === "partial" ? "mixed" : node.state === "checked"}
           aria-expanded={node.isDir ? row.expanded : undefined}
           aria-selected={node.path === selected}
-          tabindex="-1"
           onclick={() => {
             active = i;
+            // Focus stays on the tree itself: rows come and go as the list scrolls.
+            scroller?.focus();
             if (node.isDir) onExpand(node, !row.expanded);
             else onSelect(node.path);
           }}
