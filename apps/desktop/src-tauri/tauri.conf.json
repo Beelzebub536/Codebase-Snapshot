@@ -44,5 +44,10 @@
     "macOS": {
       "signingIdentity": "-"
     }
+  },
+  "plugins": {
+    "opener": {
+      "requireLiteralLeadingDot": false
+    }
   }
 }

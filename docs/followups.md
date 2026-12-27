@@ -39,4 +39,3 @@ Minor findings from the four whole-phase reviews, deliberately not fixed yet (cr
 - Tree: no `aria-setsize` / `aria-posinset`; after a wheel scroll `aria-activedescendant` can name an unrendered row; in search results ArrowRight on a folder does nothing visible; a rule-pruned folder can be "expanded" to an empty list.
 - Dev bridge: each engine restart adds listeners that are never removed (dev only).
 - Per-project settings are keyed by the raw path, so `C:\x` and `c:/x` keep separate selections.
-- The opener scope `**/*.md` etc. is unverified in the real window: if "Open" fails there, the pattern needs adjusting.
