@@ -12,6 +12,7 @@ license = "MIT"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+serde_json = "1" # used by code tauri generates for the `plugins` settings
 tauri = { version = "2", features = [] }
 tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
