@@ -1,6 +1,16 @@
-# Snapshot for VS Code
+# Codebase Snapshot for VS Code
 
 Pack your codebase into one clean file for pasting into an AI assistant. Pick files in a tree, see what it costs in tokens, generate.
+
+![Unchecking files in the Snapshot view, then Generate and Copy](https://raw.githubusercontent.com/Beelzebub536/Codebase-Snapshot/main/docs/media/vscode.gif)
+
+## How to use it
+
+1. Click the **Snapshot** icon in the bar on the left.
+2. Check the files you want. The status bar shows the token count.
+3. Click the copy button at the top of the view and paste into your AI chat.
+
+Everything runs on your computer; no code is sent anywhere.
 
 ## Features
 
@@ -10,9 +20,9 @@ Pack your codebase into one clean file for pasting into an AI assistant. Pick fi
 - **Generate Changed Files (git)** and **Generate Open Tabs**.
 - **Explorer right-click**: Include in Snapshot / Exclude from Snapshot (multi-select works).
 - Comments are stripped with real parsers for 17 languages; files that don't parse are kept unchanged.
-- Reads `.gitignore`, `.snapshotignore` and `.snapshot.toml` (see `docs/config.md` in the snapshot repository). Multi-root workspaces are supported.
+- Reads `.gitignore`, `.snapshotignore` and `.snapshot.toml` (see the [settings reference](https://github.com/Beelzebub536/Codebase-Snapshot/blob/main/docs/config.md)). Multi-root workspaces are supported.
 
-Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, ...) are not shown at all and can never be picked. Your selection is stored per workspace. Folders excluded by a rule (`node_modules`, `.git`, anything in `.gitignore`) can't be checked in the tree; change the rule to include them.
+The tree follows changes on disk by itself. Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, ...) are not shown at all and can never be picked. Your selection is stored per workspace. Folders excluded by a rule (`node_modules`, `.git`, anything in `.gitignore`) can't be checked in the tree; change the rule to include them.
 
 ## Settings
 
@@ -35,8 +45,8 @@ All settings are unset by default, so `.snapshot.toml` (or the built-in default)
 cd extensions/vscode
 npm install
 npm test
-npm run package          # builds the Rust server, bundles it, writes snapshot-<platform>-<version>.vsix
-code --install-extension snapshot-win32-x64-0.1.0.vsix
+npm run package          # builds the Rust server, bundles it, writes codebase-snapshot-<platform>-<version>.vsix
+code --install-extension codebase-snapshot-linux-x64-0.1.0.vsix
 ```
 
 ## Manual QA checklist

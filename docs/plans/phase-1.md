@@ -393,7 +393,7 @@ Assert the exact `Reason` in at least `nested_gitignore_applies_below_its_folder
 
 - [ ] **Step 2: Run** `cargo test -p snapshot-core --test git_differential`. Expected: PASS. A mismatch is either our bug (fix in `ignore_rules.rs`) or a known `ignore`-crate difference (document it in `docs/decisions.md` and drop that case from the fixture; per decisions, "matches git on our fixture set").
 
-- [ ] **Step 3: Record the baseline.** `cargo build --release`, then for each target time `target\release\snapshot.exe --list <dir> > $null` with PowerShell `Measure-Command`, three runs, cold and warm: `C:\dev\chubby-cheeks`, `C:\dev\lectern`, `C:\dev\trio-sportsbd`, and `%USERPROFILE%\.rustup` (large, no ignore files). Write `docs/benchmarks.md`: machine, date, entry count, median time. Spec target: 100k-file repo scan under 2 s. If missed, note it; parallelising the walk is a follow-up, not part of this task.
+- [ ] **Step 3: Record the baseline.** `cargo build --release`, then for each target time `target\release\snapshot.exe --list <dir> > $null` with PowerShell `Measure-Command`, three runs, cold and warm: `C:\dev\small app`, `C:\dev\small library`, `C:\dev\web app`, and `%USERPROFILE%\.rustup` (large, no ignore files). Write `docs/benchmarks.md`: machine, date, entry count, median time. Spec target: 100k-file repo scan under 2 s. If missed, note it; parallelising the walk is a follow-up, not part of this task.
 
 - [ ] **Step 4: Docs.** CHANGELOG `## Unreleased` gets one line per feature (scan, ignore rules, select, CLI). README gets the flag list and two examples.
 

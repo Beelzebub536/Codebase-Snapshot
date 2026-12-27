@@ -36,4 +36,8 @@ Release gate for v1 is a reduced version of spec section 9: golden-file tests, t
 | 2026-11-01 | Built-in `NEVER` list for secrets, applied before every rule and not overridable | `.env` files, private keys, credentials and Terraform state are left out of the scan entirely, so the tree cannot show them and no rule, flag, config or override can include them. Examples (`.env.example` / `.sample` / `.template`) stay. |
 | 2026-11-01 | Desktop app talks to the bundled `snapshot-server` (Tauri sidecar) instead of linking the core | Same JSON-RPC protocol and tested handlers as the VS Code extension; the app's Rust side is only Tauri setup. Overrides the earlier "calls the core in-process" note. |
 | 2026-11-01 | Binary, symlinked and unreadable files are locked: no override can include them | They are facts about the file, not preferences; including them would put raw bytes or nothing in the snapshot. Too-large files stay overridable. |
-
+| 2026-12-27 | Rules from outside the scanned folder apply inside a git repository | `.gitignore` files above it, `.git/info/exclude` and the global git ignore file: what git ignores must not end up in a snapshot. |
+| 2026-12-27 | `--include` / `--exclude` match like gitignore | `*.rs` at any depth, `src` = everything in it, a leading `/` = top folder only. Before, `*.rs` silently matched only the top folder. |
+| 2026-12-27 | Text inside strings and heredocs is never changed | Blank-line and trailing-space cleanup skip it; it is data. |
+| 2026-12-27 | `*.env` and `.envrc` join the `NEVER` list; more lock files join the default ignores | |
+| 2026-12-27 | Published as "Codebase Snapshot" (`codebase-snapshot`) | `snapshot` is too generic and `snapshot-core` is taken on crates.io. The command stays `snapshot`. |

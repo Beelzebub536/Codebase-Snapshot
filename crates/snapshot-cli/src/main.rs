@@ -9,7 +9,7 @@ use snapshot_core::config::{Layer, load, parse, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
 use snapshot_core::output::replace_file;
 use snapshot_core::tokens::Model;
-use snapshot_core::{Decision, Override, Summary, explain, generate, relative_to, scan, select};
+use snapshot_core::{Decision, Override, Summary, explain, generate, relative_to, scan, select, why_not_scanned};
 
 #[derive(Parser)]
 #[command(name = "snapshot", version, about = "Pack a codebase into one text file for AI assistants")]
@@ -292,7 +292,7 @@ fn print_list(decisions: &[Decision]) {
 }
 
 fn print_explain(decisions: &[Decision], path: &str) -> Result<(), String> {
-    let d = explain(decisions, path).ok_or_else(|| format!("{path} is not in the scan"))?;
+    let d = explain(decisions, path).ok_or_else(|| why_not_scanned(path))?;
     let path = path.replace('\\', "/");
     let path = path.trim_end_matches('/');
     if d.entry.path == path {

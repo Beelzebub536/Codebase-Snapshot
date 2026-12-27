@@ -388,7 +388,7 @@ fn preview_excluded_file_gives_reason() {
     let inside = s.result("preview", json!({"root": t.path(), "path": "node_modules/x.js", "settings": {}}));
     assert!(inside["reason"].as_str().unwrap().starts_with("inside node_modules/"), "{inside}");
     let never = s.request("preview", json!({"root": t.path(), "path": ".env", "settings": {}}));
-    assert!(never["error"]["message"].as_str().unwrap().contains("not in the scan"), "{never}");
+    assert!(never["error"]["message"].as_str().unwrap().contains("looks like a secret"), "{never}");
 }
 
 #[test]

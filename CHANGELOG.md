@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 - Workspace skeleton: `snapshot-core` library and `snapshot` CLI.
 - Scan: one pass over the project, ignored folders are never entered, symlinks not followed, unreadable entries become warnings.
 - Ignore rules: nested `.gitignore` and `.snapshotignore` with git semantics (checked against `git check-ignore`), built-in default list in gitignore syntax.
@@ -22,3 +22,10 @@
 - Binary, symlinked and unreadable files can no longer be forced into a snapshot by an override.
 - Server: `find`, `preview`, `profiles`, `.snapshotignore` editing, per-file token counts, `generate` can return the text.
 - Desktop app (Windows): checkbox tree with reasons, search, per-file tokens and a context gauge, file preview, options and `.snapshotignore` editor, generate / copy / save with progress and cancel, light and dark themes, keyboard navigation. NSIS installer.
+- Desktop app and extension for Linux and macOS too, built and tested by CI.
+- Text inside multi-line strings and heredocs is never changed.
+- Rules above the scanned folder, `.git/info/exclude` and the global git ignore file are followed.
+- `--include` and `--exclude` match like gitignore patterns.
+- `*.env` and `.envrc` files are treated as secrets.
+- A named pipe or device in a project no longer hangs the scan.
+- The extension follows changes on disk by itself and says why a file stays out.

@@ -13,7 +13,7 @@ use snapshot_core::output::replace_file;
 use snapshot_core::tokens::{Model, model_names};
 use snapshot_core::{
     Control, Decision, Filters, Options, Override, Overrides, Scan, ScanOptions, Summary, explain, generate_with, relative_to,
-    scan, select,
+    scan, select, why_not_scanned,
 };
 use snapshot_core::decode::decode;
 use snapshot_core::transform::transform;
@@ -122,7 +122,7 @@ impl State {
         let ctx = self.prepare(p)?;
         let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
         let path = str_param(p, "path")?;
-        let d = explain(&decisions, path).ok_or_else(|| format!("{path} is not in the scan"))?;
+        let d = explain(&decisions, path).ok_or_else(|| why_not_scanned(path))?;
         let why = d.why();
         if d.entry.path != path.replace('\\', "/").trim_end_matches('/') {
             return Ok(json!({"included": false, "reason": format!("inside {}/, {why}", d.entry.path)}));
@@ -163,7 +163,7 @@ impl State {
         let ctx = self.prepare(p)?;
         let decisions = select(&ctx.scan, &ctx.filters, &ctx.overrides).map_err(|e| e.to_string())?;
         let path = str_param(p, "path")?;
-        let d = explain(&decisions, path).ok_or_else(|| format!("{path} is not in the scan"))?;
+        let d = explain(&decisions, path).ok_or_else(|| why_not_scanned(path))?;
         let why = d.why();
         let inside = (d.entry.path != path.replace('\\', "/").trim_end_matches('/')).then(|| d.entry.path.clone());
         Ok(json!({

@@ -16,6 +16,7 @@ pub mod strip;
 pub mod tokens;
 pub mod transform;
 
+pub use ignore_rules::why_not_scanned;
 pub use reason::{Reason, Warning};
 pub use generate::{Control, Options, Summary, generate, generate_with};
 pub use scan::{Entry, Scan, ScanOptions, scan};

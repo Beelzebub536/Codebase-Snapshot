@@ -11,7 +11,7 @@ snapshot reads settings from up to two TOML files, then a profile, then command-
 
 Unknown keys print a warning and are ignored. A key with the wrong type is an error that names the file, key and line.
 
-Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, Terraform state, ...; the `NEVER` list in `crates/snapshot-core/src/defaults.rs`) are never scanned. No key, profile, flag or override below can include them.
+Secrets (`.env`, `*.env` and `.envrc` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, Terraform state, ...; the `NEVER` list in `crates/snapshot-core/src/defaults.rs`) are never scanned. No key, profile, flag or override below can include them.
 
 ## Keys
 
@@ -25,7 +25,7 @@ Secrets (`.env` files, private keys, `.ssh/`, `.aws/credentials`, `.npmrc`, Terr
 | **`[filters]`** | | | |
 | `max_size_kb` | integer | `200` | Skip larger files; `0` = no limit |
 | `disabled_extensions` | list of strings | `[]` | Extensions to skip, without the dot |
-| `include` | list of globs | `[]` | If set, only matching paths |
+| `include` | list of globs | `[]` | If set, only matching paths. `*.rs` matches at any depth, `src` covers the whole folder, `/*.md` only the project's top folder |
 | `exclude` | list of globs | `[]` | Never matching paths; beats `include` |
 | **`[output]`** | | | |
 | `format` | `"md"`, `"xml"`, `"txt"`, `"json"` | `"md"` | Output format |

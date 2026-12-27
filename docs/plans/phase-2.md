@@ -270,7 +270,7 @@ python `tree_sitter_python::LANGUAGE`, javascript `tree_sitter_javascript::LANGU
 
 ### Task 7: Performance check, docs
 
-- [ ] **Step 1:** Release build; time `snapshot C:\dev\trio-sportsbd --stdout > /dev/null` (bash, three runs) with defaults. Append to `docs/benchmarks.md` (files, output size, time). Spec target: 5,000 files / 500 MB in 15 s; note the measured throughput (MB/s) instead of extrapolating beyond the data.
+- [ ] **Step 1:** Release build; time `snapshot C:\dev\web app --stdout > /dev/null` (bash, three runs) with defaults. Append to `docs/benchmarks.md` (files, output size, time). Spec target: 5,000 files / 500 MB in 15 s; note the measured throughput (MB/s) instead of extrapolating beyond the data.
 - [ ] **Step 2:** README: replace "generating the file comes next" with generation usage and the new flags; CHANGELOG lines for decode, strip, transform, formats, generate.
 - [ ] **Step 3: Run** `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings`. Expected: pass.
 - [ ] **Step 4: Commit** `docs: Phase 2 usage and benchmarks`

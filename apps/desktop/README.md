@@ -1,6 +1,6 @@
-# Snapshot desktop app
+# Desktop app
 
-A Windows app for packing a project into one clean file for an AI chat, without a terminal or VS Code.
+An app for Windows, macOS and Linux for packing a project into one clean file for an AI chat, without a terminal or VS Code.
 
 - **Open a project** with the Open folder button (Ctrl+O), by dropping a folder on the window, or from the recent list.
 - **Pick files** in a checkbox tree. Every excluded item says why ("default ignore (node_modules/)", "binary", "unchecked by you"). A folder with some files in and some out shows a partly checked box. Binary, symlinked and unreadable files can't be checked, and secrets (`.env`, private keys, `.ssh/`, ...) are never shown at all.
@@ -10,13 +10,13 @@ A Windows app for packing a project into one clean file for an AI chat, without 
 - **Generate** (Ctrl+Enter) writes `codebase_snapshot.md` in the project and opens it; **Copy** (Ctrl+Shift+C) puts the snapshot on the clipboard; **Save as…** writes it anywhere. Generation shows progress and can be cancelled (Esc); a cancelled run keeps the previous snapshot.
 - **Changed files only** snapshots what git reports as changed.
 - **Options**: comments, docstrings, line numbers, folder tree header, blank lines, size limit, dot-files, ignore files, profile, and an editor for the project's `.snapshotignore`.
-- Light and dark themes (follows Windows, or pick one), full keyboard use: arrows move and expand in the tree, Space checks, Enter previews.
+- Light and dark themes (follows your system, or pick one), full keyboard use: arrows move and expand in the tree, Space checks, Enter previews.
 
 All decisions come from the same engine as the `snapshot` command line and the VS Code extension; the app bundles it as `snapshot-server`.
 
 ## Build
 
-Needs Rust (MSVC toolchain) and Node.js.
+Needs Rust (on Windows the MSVC toolchain) and Node.js. On Debian, Ubuntu and Mint also: `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf`.
 
 ```
 cd apps/desktop
@@ -25,7 +25,7 @@ npm test                 # unit tests
 npm run app:build        # release build + installer
 ```
 
-The installer is written to `apps/desktop/src-tauri/target/release/bundle/nsis/Snapshot_<version>_x64-setup.exe`.
+The installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`nsis`, `dmg`, `deb`, `appimage`). Add `-- --bundles deb` to build only one kind.
 
 For UI work, `npm run dev` serves the window at http://localhost:1420 in any browser, backed by the real engine (build it first with `cargo build -p snapshot-server`). In a browser there is no folder dialog, so the welcome screen asks for a path; `npm run app:dev` runs the real app window with hot reload.
 

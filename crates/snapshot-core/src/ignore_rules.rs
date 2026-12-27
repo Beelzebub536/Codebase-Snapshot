@@ -36,12 +36,7 @@ impl IgnoreStack {
             warnings.push(Warning { path: "(default ignores)".into(), message: e.to_string() });
             Gitignore::empty()
         });
-        let mut b = builder(root);
-        for line in crate::defaults::NEVER.lines() {
-            b.add_line(None, line).expect("built-in NEVER patterns are valid");
-        }
-        let never = b.build().expect("built-in NEVER patterns are valid");
-        IgnoreStack { root: root.to_path_buf(), defaults, never, levels: Vec::new() }
+        IgnoreStack { root: root.to_path_buf(), defaults, never: never(root), levels: Vec::new() }
     }
 
     /// On the built-in secrets list: checked before every other rule and cannot be overridden.
@@ -135,6 +130,24 @@ fn git_dir(dir: &Path) -> Option<PathBuf> {
     match std::fs::read_to_string(own.join("commondir")) {
         Ok(common) => Some(own.join(common.trim())), // worktrees share the main repository's file
         Err(_) => Some(own),
+    }
+}
+
+fn never(root: &Path) -> Gitignore {
+    let mut b = builder(root);
+    for line in crate::defaults::NEVER.lines() {
+        b.add_line(None, line).expect("built-in NEVER patterns are valid");
+    }
+    b.build().expect("built-in NEVER patterns are valid")
+}
+
+/// Why `path` (relative to the scan root) has no entry in the scan.
+pub fn why_not_scanned(path: &str) -> String {
+    let rel = path.replace('\\', "/");
+    if never(Path::new("")).matched_path_or_any_parents(rel.trim_matches('/'), false).is_ignore() {
+        format!("{path} is never included: it looks like a secret (.env file, key or credentials)")
+    } else {
+        format!("{path} is not in the scan")
     }
 }
 

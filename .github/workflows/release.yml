@@ -1,0 +1,93 @@
+# Builds the CLI, the VS Code extension and the desktop app for every platform.
+# A tag such as v0.1.0 also publishes them as a GitHub release; a manual run only builds.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu, so the binaries also run on older distributions.
+          - { os: ubuntu-22.04, name: linux-x64, bundles: "deb,appimage" }
+          - { os: windows-latest, name: windows-x64, bundles: nsis }
+          - { os: macos-latest, name: macos-arm64, bundles: dmg }
+          - { os: macos-15-intel, name: macos-x64, bundles: dmg }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: The tag matches the version in every manifest
+        if: github.ref_type == 'tag'
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^version = \"$v\"" Cargo.toml
+          for f in extensions/vscode/package.json apps/desktop/package.json apps/desktop/src-tauri/tauri.conf.json; do
+            test "$(node -p "require('./$f').version")" = "$v" || { echo "$f is not $v"; exit 1; }
+          done
+      - name: Linux libraries for the desktop app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - name: Command line
+        run: |
+          mkdir -p out cli
+          cargo build --release -p codebase-snapshot
+          cp target/release/snapshot* cli/ && rm -f cli/*.d cli/*.pdb
+          cp LICENSE README.md cli/
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd cli && 7z a "../out/snapshot-cli-${{ matrix.name }}.zip" ./*)
+          else
+            tar -czf "out/snapshot-cli-${{ matrix.name }}.tar.gz" -C cli .
+          fi
+      - name: VS Code extension
+        working-directory: extensions/vscode
+        run: |
+          npm ci
+          npm run package
+          mv ./*.vsix "../../out/snapshot-vscode-${{ matrix.name }}.vsix"
+      - name: Desktop app
+        working-directory: apps/desktop
+        run: |
+          npm ci
+          npm run app:build -- --bundles ${{ matrix.bundles }}
+          cd src-tauri/target/release/bundle
+          for f in deb/*.deb appimage/*.AppImage nsis/*.exe dmg/*.dmg; do
+            [ -e "$f" ] || continue
+            case "$f" in *.exe) end=-setup.exe ;; *) end=".${f##*.}" ;; esac
+            cp "$f" "$GITHUB_WORKSPACE/out/snapshot-app-${{ matrix.name }}$end"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - run: cd out && sha256sum * > SHA256SUMS.txt
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

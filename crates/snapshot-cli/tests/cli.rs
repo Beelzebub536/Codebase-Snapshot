@@ -249,3 +249,12 @@ fn empty_result_and_file_path_are_explained() {
     assert_eq!(o.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&o.stderr).contains("choose the project folder"), "{o:?}");
 }
+
+#[test]
+fn explain_says_secrets_are_never_included() {
+    let t = fixture();
+    for (path, secret) in [(".env", true), ("deploy/.ssh/config", true), ("nope.rs", false)] {
+        let o = run(t.path(), &["--explain", path]);
+        assert_eq!(String::from_utf8_lossy(&o.stderr).contains("never included"), secret, "{path}: {o:?}");
+    }
+}

@@ -6,10 +6,10 @@ Machine: Intel Core i5-13420H (12 logical cores), 16 GB RAM, NVMe SSD, Windows 1
 
 | Project | Mode | Entries listed | Time |
 |---|---|---|---|
-| chubby-cheeks | default | 7 | 9 ms |
-| lectern | default | 18 | 9 ms |
-| trio-sportsbd | default (`node_modules` pruned) | 255 | 21-57 ms |
-| trio-sportsbd | `--no-defaults --no-ignore-files --no-size-limit` (walks `node_modules`) | 42,521 | 770-880 ms |
+| small app | default | 7 | 9 ms |
+| small library | default | 18 | 9 ms |
+| web app | default (`node_modules` pruned) | 255 | 21-57 ms |
+| web app | `--no-defaults --no-ignore-files --no-size-limit` (walks `node_modules`) | 42,521 | 770-880 ms |
 
 Spec target: 100k-file scan under 2 s. Extrapolated from the unpruned run: about 1.9 s per 100k entries, so at the limit with no margin.
 
@@ -25,8 +25,8 @@ Same machine. `snapshot <dir> --stdout > /dev/null`, release build, warm cache.
 
 | Run | Files written | Output | Time |
 |---|---|---|---|
-| trio-sportsbd, defaults (comments stripped) | 246 | 0.76 MB | 0.2-0.26 s (1.2 s cold) |
-| trio-sportsbd, rules off (all of `node_modules`), `--keep-comments` | 42,284 | 157 MB | 4.6 s |
+| web app, defaults (comments stripped) | 246 | 0.76 MB | 0.2-0.26 s (1.2 s cold) |
+| web app, rules off (all of `node_modules`), `--keep-comments` | 42,284 | 157 MB | 4.6 s |
 | `node_modules/next` only, rules off, comments stripped, 1 thread | | | 14.1 s |
 | same, 12 threads, chunk 64 | | | 4.2 s |
 | same, 12 threads, chunk 512 | | | 3.0-3.8 s |

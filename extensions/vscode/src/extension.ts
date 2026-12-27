@@ -195,7 +195,8 @@ function openTabs(root: string): string[] {
     .flatMap((g) => g.tabs)
     .map((t) => (t.input instanceof vscode.TabInputText ? t.input.uri.fsPath : undefined))
     .filter((p): p is string => !!p && !path.relative(root, p).startsWith(".."))
-    .map((p) => path.relative(root, p).split(path.sep).join("/"));
+    .map((p) => path.relative(root, p).split(path.sep).join("/"))
+    .filter((p) => !p.startsWith("codebase_snapshot.")); // our own output, usually open after a run
 }
 
 async function generate(root: string, mode: Mode, copy: boolean): Promise<void> {
@@ -215,6 +216,10 @@ async function generate(root: string, mode: Mode, copy: boolean): Promise<void> 
       return job.result.finally(off);
     },
   );
+  if (summary.files === 0) {
+    vscode.window.showWarningMessage("Snapshot: no files matched, so the snapshot is empty. Check the boxes in the Snapshot view.");
+    return;
+  }
   if (copy) await vscode.env.clipboard.writeText(await fs.promises.readFile(summary.output, "utf8"));
   try {
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(summary.output), { preview: false });

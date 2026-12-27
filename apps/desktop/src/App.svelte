@@ -109,6 +109,8 @@
     // Git mode is per visit: a non-git folder must still open after a git one.
     changedOnly = false;
     try {
+      // Files may have changed since this project was last open.
+      await call("refresh", { root: path });
       // Fetch first: a bad path fails here and the current project stays open.
       const nodes = await call<TreeNode[]>("children", { root: path, path: "", settings: settingsOf(saved) });
       cancel(); // a snapshot still being made belongs to the project we are leaving

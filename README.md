@@ -1,103 +1,192 @@
-# snapshot
+<div align="center">
 
-Packs a codebase into one clean text file for pasting into an AI assistant: strips comments and junk files, keeps structure and code, and reports the token cost.
+<img src="docs/media/icon.png" width="96" alt="">
 
-Status: the command-line tool is feature-complete for v1 (v4 rewrite of the C++/ImGui v3.2 tool). It generates snapshots in Markdown, XML, text or JSON, counts tokens, can snapshot only what git says changed, reads `.snapshot.toml`, and can explain every inclusion and exclusion. A VS Code extension (in `extensions/vscode`) gives the same engine a file tree with checkboxes and a live token count.
+# Codebase Snapshot
 
-## Build
+**Pack a whole project into one clean file for ChatGPT, Claude, Gemini or any AI chat.**<br>
+Pick the files, see the token cost, paste. As a desktop app, a VS Code extension or a terminal command.
 
+[![CI](https://github.com/Beelzebub536/Codebase-Snapshot/actions/workflows/ci.yml/badge.svg)](https://github.com/Beelzebub536/Codebase-Snapshot/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-4C55C9)](LICENSE)
+![Windows, macOS, Linux](https://img.shields.io/badge/runs%20on-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-4C55C9)
+
+[Install](#install) · [Terminal](#in-the-terminal) · [Desktop app](#in-the-desktop-app) · [VS Code](#in-vs-code) · [Questions](#questions)
+
+<img src="docs/media/app.gif" width="850" alt="The desktop app: previewing a file, unchecking folders, turning on line numbers and copying the snapshot">
+
+</div>
+
+## Why
+
+Pasting files into an AI chat one by one is slow, and pasting everything wastes tokens on lock files, build output and comments, or leaks your `.env`. Snapshot makes one file that holds only what matters:
+
+- 🧹 **Clean code.** Comments are removed by real parsers for 17 languages, not by regular expressions. A file that can't be parsed is left as it is.
+- 🔢 **Token counts.** Per file and in total, with how much of the model's context window you use. Exact for GPT models, a marked estimate (`~`) for Claude, Gemini, DeepSeek and Llama.
+- 🔒 **Secrets stay out.** `.env` files, private keys and credentials are never included, whatever you click or configure.
+- 🙋 **No mystery.** Every file that is left out says why: *ignored by .gitignore (`*.log`)*, *binary*, *too large*.
+- 🌿 **Only what changed.** Snapshot just the files git reports as changed, for a quick review.
+- ✈️ **Offline and fast.** Nothing leaves your computer. No account, no Node.js, no Python.
+
+<table>
+<tr><th>Your file</th><th>In the snapshot</th></tr>
+<tr><td>
+
+```js
+// Discount codes and their rates.
+const CODES = { WELCOME10: 0.1 };
+
+/**
+ * Sum of price * quantity.
+ * @param {Item[]} items
+ */
+
+
+export function total(items) {
+  // in cents
+  return items.reduce(add, 0);
+}
 ```
-cargo build --release
+
+</td><td>
+
+```js
+const CODES = { WELCOME10: 0.1 };
+
+export function total(items) {
+  return items.reduce(add, 0);
+}
+```
+
+</td></tr>
+</table>
+
+## Install
+
+Pick one, or use all three. They share the same engine and the same settings.
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| **Desktop app** | [Installer](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-app-windows-x64-setup.exe) | [Apple Silicon](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-app-macos-arm64.dmg) · [Intel](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-app-macos-x64.dmg) | [.deb](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-app-linux-x64.deb) · [AppImage](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-app-linux-x64.AppImage) |
+| **VS Code extension** | [.vsix](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-vscode-windows-x64.vsix) | [Apple Silicon](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-vscode-macos-arm64.vsix) · [Intel](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-vscode-macos-x64.vsix) | [.vsix](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-vscode-linux-x64.vsix) |
+| **Terminal** | [.zip](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-cli-windows-x64.zip) | [Apple Silicon](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-cli-macos-arm64.tar.gz) · [Intel](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-cli-macos-x64.tar.gz) | [.tar.gz](https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-cli-linux-x64.tar.gz) |
+
+<details>
+<summary><b>Help with installing</b></summary>
+
+**The app is not signed yet**, so your system warns you the first time:
+- Windows: click *More info*, then *Run anyway*.
+- macOS: open the app once, then go to *System Settings → Privacy & Security* and click *Open Anyway*.
+
+**AppImage:** make it executable first: `chmod +x snapshot-app-linux-x64.AppImage`.
+
+**The .vsix file:** in VS Code open the Extensions view, click `…` at the top, choose *Install from VSIX…* and pick the file.
+
+**Terminal:** unpack the archive and put `snapshot` (`snapshot.exe`) in a folder on your `PATH`. On Linux:
+
+```bash
+curl -L https://github.com/Beelzebub536/Codebase-Snapshot/releases/latest/download/snapshot-cli-linux-x64.tar.gz | tar -xz -C ~/.local/bin ./snapshot
+```
+
+**With Rust installed**, this works on every platform:
+
+```bash
+cargo install --git https://github.com/Beelzebub536/Codebase-Snapshot codebase-snapshot
+```
+
+</details>
+
+## In the terminal
+
+<img src="docs/media/cli.gif" width="750" alt="Terminal: snapshot --list shows what is included and why the rest is not; snapshot writes the file and prints the token count">
+
+Go to your project and run:
+
+```bash
+snapshot
+```
+
+That writes `codebase_snapshot.md`. Paste it or attach it to your chat. More you can do:
+
+```bash
+snapshot --list                      # what would be included, and why the rest is not
+snapshot --changed                   # only files changed in git
+snapshot --include src --model claude  # one folder, counted for Claude
+snapshot --stdout | xclip -selection clipboard   # straight to the clipboard (Linux; pbcopy on macOS, clip on Windows)
+```
+
+All options: [docs/cli.md](docs/cli.md), or `snapshot --help`.
+
+## In the desktop app
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/app-dark.png">
+  <img src="docs/media/app-light.png" width="750" alt="The desktop app: a checkbox tree on the left, the cleaned file on the right, the token gauge at the top">
+</picture>
+
+1. **Drop your project folder** on the window.
+2. **Uncheck what you don't need.** The gauge at the top shows the tokens; the right side shows each file exactly as the AI will see it.
+3. **Click Copy** and paste into your chat. *Generate* saves a file in the project instead.
+
+## In VS Code
+
+<img src="docs/media/vscode.gif" width="750" alt="VS Code: unchecking files in the Snapshot view, then Generate and Copy">
+
+1. **Click the Snapshot icon** in the bar on the left.
+2. **Check the files you want.** The status bar shows the token count.
+3. **Click the copy button** at the top of the view and paste.
+
+Also in the Command Palette: *Snapshot: Generate Changed Files (git)* and *Snapshot: Generate Open Tabs*.
+
+## Choose what goes in
+
+Snapshot follows your `.gitignore`. For rules that only concern snapshots, add a `.snapshotignore` (same syntax, and it wins):
+
+```gitignore
+docs/
+*.test.ts
+!important.log
+```
+
+To share settings with your team, add a `.snapshot.toml`:
+
+```toml
+[output]
+model = "claude"
+line_numbers = true
+
+[filters]
+max_size_kb = 100
+```
+
+Every setting and named profiles: [docs/config.md](docs/config.md).
+
+## Questions
+
+**Is my code sent anywhere?** No. Everything runs on your computer, including token counting.
+
+**Can removing comments break my code?** Your files are never changed, only the snapshot. Each cleaned file is parsed again, and if it no longer parses the original text is used. We compared more than 16,000 real Python, JavaScript, TypeScript, C and Ruby files before and after with those languages' own parsers: no differences.
+
+**I want the comments.** Use `--keep-comments`, or the *Keep comments* option.
+
+**How is it different from Repomix?** [Repomix](https://github.com/yamadashy/repomix) is a great tool and does things Snapshot doesn't, such as remote repositories and code compression. Choose Snapshot if you want to pick files in a window, see why each file is in or out, and run a single program without Node.js.
+
+**Which languages get their comments removed?** Python, JavaScript, TypeScript, TSX, C, C++, Go, Rust, Java, C#, CSS, HTML, Bash, Ruby, PHP, Kotlin and Swift. Other text files are included as they are.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/Beelzebub536/Codebase-Snapshot/issues). To build it yourself you need [Rust](https://rustup.rs) and, for the app and the extension, [Node.js](https://nodejs.org):
+
+```bash
 cargo test --workspace
 ```
 
-The binary is `target/release/snapshot` (`snapshot.exe` on Windows).
+- `crates/`: the engine (`snapshot-core`), the terminal command and the server the two others talk to ([protocol](docs/protocol.md))
+- [`apps/desktop`](apps/desktop/README.md): the desktop app (Tauri and Svelte)
+- [`extensions/vscode`](extensions/vscode/README.md): the VS Code extension
 
-## Desktop app
+If Snapshot saves you some copy-pasting, a ⭐ helps others find it.
 
-`apps/desktop` is a Windows app (Tauri 2 + Svelte) on the same engine: open or drop a project, pick files in a checkbox tree that explains every exclusion, watch a context-window gauge, preview each file as it will appear, then Generate, Copy or Save. Build the installer with `npm install` and `npm run app:build` in `apps/desktop`; see [apps/desktop/README.md](apps/desktop/README.md).
+## License
 
-## VS Code extension
-
-`extensions/vscode` contains a VS Code extension built on the same engine (through `snapshot-server`, see [docs/protocol.md](docs/protocol.md)): a Snapshot view with a checkbox per file and the reason for every exclusion, a live token count in the status bar, and commands to generate, copy, snapshot changed files or open tabs. Build and install it with:
-
-```
-cd extensions/vscode
-npm install
-npm run package
-code --install-extension snapshot-win32-x64-0.1.0.vsix
-```
-
-See [extensions/vscode/README.md](extensions/vscode/README.md) for features, settings and the manual QA checklist.
-
-## Usage
-
-```
-snapshot [PATH] [options]            write PATH/codebase_snapshot.md
-snapshot [PATH] --list               show what would be included, and why the rest is not
-snapshot [PATH] --explain FILE       show the decision for one path
-snapshot [PATH] --changed            only files git reports as changed (also --staged, --untracked, --since REF)
-```
-
-After writing, it reports the token cost and the heaviest files:
-
-```
-wrote ./codebase_snapshot.md (5 files, 16 lines, 682 bytes)
-tokens: 209 (gpt-4o, exact) = 0.2% of 128,000
-heaviest:
-         34  src/util.py
-         30  src/main.rs
-```
-
-`-m, --model NAME` picks the model (`gpt-4o`, `gpt-4.1`, `gpt-4` are counted exactly; `claude`, `gemini`, `deepseek`, `llama` are labelled estimates `~`). `--json` prints the same summary as JSON for scripts and CI. `--what-changed` adds a "What changed" placeholder after each file. `--completions bash|zsh|fish|powershell|elvish` prints a shell completion script.
-
-Settings can live in `.snapshot.toml` (per project) and a per-user config, with named profiles (`--profile NAME`); flags override both, and `--set KEY=VALUE` can set or switch off any config key (e.g. `--set output.keep_comments=false`). See [docs/config.md](docs/config.md).
-
-Output options:
-
-| Option | Meaning |
-|---|---|
-| `-o, --output FILE` | Write here instead of `PATH/codebase_snapshot.<ext>` |
-| `--stdout` | Write to stdout |
-| `-f, --format FMT` | `md` (default), `xml`, `txt`, `json` |
-| `--keep-comments` | Don't strip comments (stripped by default with real parsers for Python, JS, TS, TSX, C, C++, Go, Rust, Java, C#, CSS, HTML, Bash, Ruby, PHP, Kotlin, Swift) |
-| `--strip-docstrings` | Also remove Python docstrings |
-| `--blank-lines MODE` | `keep`, `collapse` (default), `remove` |
-| `--keep-trailing-whitespace` | Don't strip trailing whitespace |
-| `--line-numbers` | Prefix lines with their original line number |
-| `--no-tree` | Leave out the folder tree |
-
-A file that fails to parse (a syntax error, or syntax the grammar doesn't know) is copied unchanged and reported as a warning; stripping never corrupts code.
-
-Selection options:
-
-| Option | Meaning |
-|---|---|
-| `--max-size-kb N` | Skip files larger than N KB (default 200) |
-| `--no-size-limit` | No size limit |
-| `--disable-ext EXT` | Skip an extension, e.g. `--disable-ext json` (repeatable) |
-| `--include GLOB` | Only include matching paths (repeatable) |
-| `--exclude GLOB` | Exclude matching paths; beats `--include` (repeatable) |
-| `--no-ignore-files` | Don't read `.gitignore` / `.snapshotignore` |
-| `--no-defaults` | Don't apply the built-in ignore list (`node_modules/`, `.git/`, lock files, ...) |
-| `--no-hidden` | Exclude dot-files and dot-folders |
-
-Examples:
-
-```
-$ snapshot . --list
-excluded  .git/  default ignore (`.git/`)
-included  src/main.rs
-excluded  target/  ignored by .gitignore (`/target`)
-
-1 included, 2 excluded
-
-$ snapshot . --explain target/debug/app.exe
-target/debug/app.exe: excluded: inside target/, ignored by .gitignore (`/target`)
-```
-
-Secrets are never included: `.env` files (except `.env.example` / `.sample` / `.template`), private keys and certificates (`*.pem`, `*.key`, `id_rsa`, ...), `.ssh/`, `.aws/credentials`, `.npmrc`, `.netrc`, Terraform state and similar are left out of the scan entirely, whatever the settings. The full list is `NEVER` in [crates/snapshot-core/src/defaults.rs](crates/snapshot-core/src/defaults.rs).
-
-Ignore rules, highest priority first: `.snapshotignore` files, then `.gitignore` files (deeper folders win; `!pattern` re-includes), then the built-in list. Exit codes: 0 ok, 1 error, 2 bad arguments.
-
-See [docs/spec.md](docs/spec.md) for the full spec, [plan.md](plan.md) for the current phase, and [docs/decisions.md](docs/decisions.md) for decisions made so far.
+[MIT](LICENSE)
