@@ -1,8 +1,13 @@
 [package]
-name = "snapshot-core"
+name = "codebase-snapshot-core"
+description = "Engine of Codebase Snapshot: scan, select, strip comments, count tokens and render a codebase as one file"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "snapshot_core"
 
 [dependencies]
 dirs = "7.0.0"

@@ -13,4 +13,4 @@ run("cargo", ["build", "--release", "-p", "snapshot-server"], repo);
 fs.mkdirSync(path.join(ext, "bin"), { recursive: true });
 fs.copyFileSync(path.join(repo, "target", "release", exe), path.join(ext, "bin", exe));
 fs.copyFileSync(path.join(repo, "LICENSE"), path.join(ext, "LICENSE"));
-run(process.execPath, [require.resolve("@vscode/vsce/vsce"), "package", "--target", target, "--allow-missing-repository"], ext);
+run(process.execPath, [require.resolve("@vscode/vsce/vsce"), "package", "--target", target], ext);

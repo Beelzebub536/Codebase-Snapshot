@@ -185,6 +185,8 @@
             aria-label="Include {node.name}"
             onclick={(e) => {
               e.stopPropagation();
+              // The box follows the engine's answer: a refused click must not leave it looking checked.
+              e.preventDefault();
               onToggle(node, e.currentTarget.checked);
             }}
           />

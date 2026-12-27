@@ -50,10 +50,16 @@ test("progress notifications reach handlers", async () => {
   const client = await SnapshotClient.start(server, () => {});
   try {
     const seen: unknown[] = [];
+    const other: unknown[] = [];
     client.onNotification("progress", (p) => seen.push(p));
+    const off = client.onNotification("progress", (p) => other.push(p));
     const dir = fixture();
     await client.request("generate", { root: dir, settings: {} });
     assert.ok(seen.length > 0);
+    assert.equal(other.length, seen.length); // two runs at once: a second handler must not replace the first
+    off();
+    await client.request("generate", { root: dir, settings: {} });
+    assert.ok(seen.length > other.length);
     assert.ok(fs.existsSync(path.join(dir, "codebase_snapshot.md")));
   } finally {
     client.dispose();

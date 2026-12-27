@@ -171,6 +171,51 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
+name = "codebase-snapshot"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "clap_complete",
+ "codebase-snapshot-core",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "codebase-snapshot-core"
+version = "0.1.0"
+dependencies = [
+ "dirs",
+ "globset",
+ "ignore",
+ "rayon",
+ "serde",
+ "serde_ignored",
+ "serde_json",
+ "tempfile",
+ "tiktoken-rs",
+ "toml",
+ "tree-sitter",
+ "tree-sitter-bash",
+ "tree-sitter-c",
+ "tree-sitter-c-sharp",
+ "tree-sitter-cpp",
+ "tree-sitter-css",
+ "tree-sitter-go",
+ "tree-sitter-html",
+ "tree-sitter-java",
+ "tree-sitter-javascript",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-php",
+ "tree-sitter-python",
+ "tree-sitter-ruby",
+ "tree-sitter-rust",
+ "tree-sitter-swift",
+ "tree-sitter-typescript",
+ "walkdir",
+]
+
+[[package]]
 name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -580,56 +625,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
-name = "snapshot-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "clap_complete",
- "serde_json",
- "snapshot-core",
- "tempfile",
-]
-
-[[package]]
-name = "snapshot-core"
-version = "0.1.0"
-dependencies = [
- "dirs",
- "globset",
- "ignore",
- "rayon",
- "serde",
- "serde_ignored",
- "serde_json",
- "tempfile",
- "tiktoken-rs",
- "toml",
- "tree-sitter",
- "tree-sitter-bash",
- "tree-sitter-c",
- "tree-sitter-c-sharp",
- "tree-sitter-cpp",
- "tree-sitter-css",
- "tree-sitter-go",
- "tree-sitter-html",
- "tree-sitter-java",
- "tree-sitter-javascript",
- "tree-sitter-kotlin-ng",
- "tree-sitter-php",
- "tree-sitter-python",
- "tree-sitter-ruby",
- "tree-sitter-rust",
- "tree-sitter-swift",
- "tree-sitter-typescript",
- "walkdir",
-]
-
-[[package]]
 name = "snapshot-server"
 version = "0.1.0"
 dependencies = [
+ "codebase-snapshot-core",
  "serde_json",
- "snapshot-core",
  "tempfile",
 ]
 

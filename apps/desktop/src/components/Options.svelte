@@ -19,12 +19,14 @@
   ];
   const value = (key: string, fallback: boolean) => (typeof options[key] === "boolean" ? (options[key] as boolean) : fallback);
 
-  let sheet = $state<HTMLElement | undefined>();
-  $effect(() => sheet?.querySelector<HTMLElement>("input, select, button")?.focus());
+  // A native modal dialog: keeps Tab inside, closes on Esc and gives focus back afterwards.
+  let dialog = $state<HTMLDialogElement | undefined>();
+  $effect(() => dialog?.showModal());
 </script>
 
-<div class="scrim" onclick={onClose} aria-hidden="true"></div>
-<div class="sheet" bind:this={sheet} role="dialog" aria-modal="true" aria-labelledby="options-title">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog class="sheet" bind:this={dialog} onclose={onClose} onclick={(e) => e.target === dialog && onClose()} aria-labelledby="options-title">
+  <div class="body">
   <header>
     <h2 id="options-title">Options</h2>
     <button class="quiet" onclick={onClose} aria-label="Close options">×</button>
@@ -80,27 +82,30 @@
     <button onclick={onEditIgnore}>Edit .snapshotignore…</button>
     <p class="hint muted">Rules for this project, in .gitignore syntax. They take priority over .gitignore.</p>
   </section>
-</div>
+  </div>
+</dialog>
 
 <style>
-  .scrim {
-    position: fixed;
-    inset: 0;
+  .sheet::backdrop {
     background: rgb(15 18 30 / 0.25);
-    z-index: 20;
   }
   .sheet {
     position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0 0 0 auto;
+    margin: 0;
     width: min(400px, 100%);
-    z-index: 21;
+    height: 100%;
+    max-height: none;
     background: var(--surface);
+    color: inherit;
+    border: none;
     border-left: 1px solid var(--line);
-    padding: 16px 20px;
+    padding: 0;
     overflow: auto;
     animation: slide 160ms ease-out;
+  }
+  .body {
+    padding: 16px 20px;
   }
   @keyframes slide {
     from {

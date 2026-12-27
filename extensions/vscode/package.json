@@ -1,16 +1,53 @@
 {
-  "name": "snapshot",
-  "displayName": "Snapshot",
-  "description": "Pack your codebase into one clean file for AI assistants: pick files in a tree, see the token cost, generate.",
+  "name": "codebase-snapshot",
+  "displayName": "Codebase Snapshot",
+  "description": "Pack your codebase into one clean file for ChatGPT, Claude or any AI: pick files in a tree, see the token cost, generate.",
   "version": "0.1.0",
-  "publisher": "snapshot",
+  "publisher": "beelzebub536",
   "license": "MIT",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#4C55C9",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/Beelzebub536/Codebase-Snapshot",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Beelzebub536/Codebase-Snapshot.git",
+    "directory": "extensions/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/Beelzebub536/Codebase-Snapshot/issues"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "chatgpt",
+    "claude",
+    "context",
+    "tokens",
+    "prompt",
+    "codebase",
+    "repomix",
+    "snapshot"
+  ],
   "engines": {
     "vscode": "^1.85.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
+  "capabilities": {
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "Snapshot reads files from disk."
+    },
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Snapshot runs git in the project."
+    }
+  },
   "main": "./out/src/extension.js",
   "scripts": {
     "compile": "tsc -p .",

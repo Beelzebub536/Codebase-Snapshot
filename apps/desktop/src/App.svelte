@@ -111,6 +111,7 @@
     try {
       // Fetch first: a bad path fails here and the current project stays open.
       const nodes = await call<TreeNode[]>("children", { root: path, path: "", settings: settingsOf(saved) });
+      cancel(); // a snapshot still being made belongs to the project we are leaving
       root = path;
       project = saved;
       recent = addRecent(recent, path);
@@ -190,7 +191,7 @@
       return;
     }
     note = null;
-    project.overrides = toggleOverride(project.overrides, node.path, checked);
+    project.overrides = toggleOverride(project.overrides, node.path, checked, node.reason);
     void reload();
   }
 
@@ -266,7 +267,8 @@
         job = null;
       }
     } catch (e) {
-      if (!(e instanceof Error && e.message === "cancelled")) fail(e);
+      // A dead engine has its own banner.
+      if (!engineError && !(e instanceof Error && e.message === "cancelled")) fail(e);
     }
   }
 
@@ -282,6 +284,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (document.querySelector("dialog[open]")) return; // the dialog has the keyboard
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "o") {
       e.preventDefault();
@@ -296,9 +299,7 @@
       e.preventDefault();
       document.getElementById("search")?.focus();
     } else if (e.key === "Escape") {
-      if (job) cancel();
-      else if (ignoreOpen) ignoreOpen = false;
-      else if (optionsOpen) optionsOpen = false;
+      cancel();
     }
   }
 

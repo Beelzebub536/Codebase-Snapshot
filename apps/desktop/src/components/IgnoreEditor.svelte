@@ -13,9 +13,20 @@
   let failure = $state<string | null>(null);
   let area = $state<HTMLTextAreaElement | undefined>();
 
+  // A native modal dialog: keeps Tab inside, closes on Esc and gives focus back afterwards.
+  let dialog = $state<HTMLDialogElement | undefined>();
+  let saved = "";
+
+  function dismiss(e?: Event) {
+    if (text === saved) return onClose();
+    e?.preventDefault();
+    failure = "You have unsaved changes. Save them, or press Cancel to drop them.";
+  }
+
   onMount(async () => {
+    dialog?.showModal();
     try {
-      text = (await load()).text;
+      text = saved = (await load()).text;
     } catch (e) {
       failure = e instanceof Error ? e.message : String(e);
     }
@@ -36,8 +47,9 @@
   }
 </script>
 
-<div class="scrim" onclick={onClose} aria-hidden="true"></div>
-<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="ignore-title">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog class="dialog" bind:this={dialog} oncancel={dismiss} onclose={onClose} onclick={(e) => e.target === dialog && dismiss()} aria-labelledby="ignore-title">
+  <div class="body">
   <h2 id="ignore-title">.snapshotignore</h2>
   <p class="muted">One pattern per line, like <code>*.snap</code> or <code>docs/drafts/</code>. Start a line with <code>!</code> to bring a file back. Lines starting with <code>#</code> are notes.</p>
   <label class="visually-hidden" for="ignore-text">Patterns</label>
@@ -47,29 +59,26 @@
     <button class="quiet" onclick={onClose}>Cancel</button>
     <button class="primary" onclick={submit} disabled={loading || saving}>{saving ? "Saving…" : "Save rules"}</button>
   </div>
-</div>
+  </div>
+</dialog>
 
 <style>
-  .scrim {
-    position: fixed;
-    inset: 0;
+  .dialog::backdrop {
     background: rgb(15 18 30 / 0.3);
-    z-index: 30;
   }
   .dialog {
-    position: fixed;
-    z-index: 31;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     width: min(560px, calc(100% - 32px));
     max-height: calc(100vh - 32px);
     overflow: auto;
     background: var(--surface);
+    color: inherit;
     border: 1px solid var(--line);
     border-radius: 14px;
-    padding: 20px;
+    padding: 0;
     box-shadow: 0 16px 48px rgb(15 18 30 / 0.2);
+  }
+  .body {
+    padding: 20px;
   }
   h2 {
     margin: 0 0 6px;

@@ -1,8 +1,13 @@
 [package]
-name = "snapshot-cli"
+name = "codebase-snapshot"
+description = "Pack a codebase into one clean text file for AI assistants, with real comment stripping and token counts"
+keywords = ["llm", "ai", "tokens", "context", "cli"]
+categories = ["command-line-utilities", "development-tools"]
+readme = "../../README.md"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 
 [[bin]]
 name = "snapshot"
@@ -12,7 +17,7 @@ path = "src/main.rs"
 clap = { version = "4.6.7", features = ["derive"] }
 clap_complete = "4.6.11"
 serde_json = "1.0.154"
-snapshot-core = { path = "../snapshot-core" }
+snapshot-core = { package = "codebase-snapshot-core", path = "../snapshot-core", version = "0.1.0" }
 
 [dev-dependencies]
 serde_json = "1.0.154"

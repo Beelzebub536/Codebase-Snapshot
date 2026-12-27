@@ -22,7 +22,7 @@ interface Pending {
 export class SnapshotClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
-  private readonly handlers = new Map<string, (params: any) => void>();
+  private readonly handlers = new Map<string, Set<(params: any) => void>>();
   private readonly exitHandlers: (() => void)[] = [];
   private exitError: Error | undefined;
 
@@ -65,8 +65,11 @@ export class SnapshotClient {
     return { id, result };
   }
 
-  onNotification(method: string, handler: (params: any) => void): void {
-    this.handlers.set(method, handler);
+  /** Subscribes to a notification; returns the unsubscribe function. */
+  onNotification(method: string, handler: (params: any) => void): () => void {
+    const set = this.handlers.get(method) ?? new Set();
+    this.handlers.set(method, set.add(handler));
+    return () => set.delete(handler);
   }
 
   /** Called once when the server process ends (crash, kill, or after `dispose`). */
@@ -94,7 +97,7 @@ export class SnapshotClient {
       if (msg.error) p.reject(new RpcError(msg.error.code, msg.error.message));
       else p.resolve(msg.result);
     } else if (typeof msg.method === "string") {
-      this.handlers.get(msg.method)?.(msg.params);
+      for (const h of this.handlers.get(msg.method) ?? []) h(msg.params);
     } else if (msg.error) {
       this.log(`server error: ${msg.error.message}`);
     }

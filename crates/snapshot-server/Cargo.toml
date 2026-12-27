@@ -3,10 +3,11 @@ name = "snapshot-server"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false
 
 [dependencies]
 serde_json = "1.0.154"
-snapshot-core = { path = "../snapshot-core" }
+snapshot-core = { package = "codebase-snapshot-core", path = "../snapshot-core" }
 
 [dev-dependencies]
 tempfile = "3.27.0"

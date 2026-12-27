@@ -4,6 +4,8 @@
   // `tokens`: what this file adds to the snapshot (same number as in the tree); `reason`: plain-words reason.
   let { data, tokens, reason }: { data: PreviewData | null; tokens?: number; reason?: string } = $props();
   const shown = $derived(tokens ?? data?.tokens);
+  // Drawing megabytes of text freezes the window; the snapshot itself always has the whole file.
+  const LIMIT = 200_000;
 </script>
 
 <div class="preview">
@@ -21,7 +23,10 @@
     </header>
     {#if data.included && data.text !== undefined}
       {#if data.text}
-        <pre><code>{data.text}</code></pre>
+        <pre><code>{data.text.slice(0, LIMIT)}</code></pre>
+        {#if data.text.length > LIMIT}
+          <p class="cut muted">Preview stops here. The snapshot will contain the whole file.</p>
+        {/if}
       {:else}
         <p class="empty muted">This file is empty once comments and blank lines are removed.</p>
       {/if}
@@ -63,6 +68,12 @@
     overflow: auto;
     font: 400 12.5px / 1.6 var(--mono);
     tab-size: 4;
+  }
+  .cut {
+    margin: 0;
+    padding: 8px 20px;
+    border-top: 1px solid var(--line);
+    font-size: var(--small);
   }
   .empty {
     padding: 32px 24px;

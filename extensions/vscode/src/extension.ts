@@ -50,6 +50,21 @@ export function activate(context: vscode.ExtensionContext): void {
     clearTimeout(timer);
     timer = setTimeout(() => updateStatus(status), 500);
   };
+  const refresh = async () => {
+    for (const f of vscode.workspace.workspaceFolders ?? []) await call("refresh", { root: f.uri.fsPath }).catch(showError);
+    changed();
+  };
+  // The server caches its scan: rescan soon after files change on disk, once per burst (a build, a git checkout).
+  const watcher = vscode.workspace.createFileSystemWatcher("**/*");
+  let rescan: NodeJS.Timeout | undefined;
+  const onDisk = (uri: vscode.Uri) => {
+    if (/[\\/](\.git|node_modules)[\\/]|codebase_snapshot\./.test(uri.fsPath)) return;
+    clearTimeout(rescan);
+    rescan = setTimeout(refresh, 1000);
+  };
+  watcher.onDidCreate(onDisk);
+  watcher.onDidChange(onDisk);
+  watcher.onDidDelete(onDisk);
 
   view.onDidChangeCheckboxState(async (e) => {
     for (const [node, box] of e.items) {
@@ -61,7 +76,7 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         continue;
       }
-      await setOverrides(node.root, toggle(overrides(node.root), node.path, checked));
+      await setOverrides(node.root, toggle(overrides(node.root), node.path, checked, node.reason));
     }
     changed();
   });
@@ -74,32 +89,51 @@ export function activate(context: vscode.ExtensionContext): void {
     for (const u of uris ?? (uri ? [uri] : [])) {
       const folder = vscode.workspace.getWorkspaceFolder(u);
       if (!folder) continue;
-      const rel = path.relative(folder.uri.fsPath, u.fsPath).split(path.sep).join("/");
-      await setOverrides(folder.uri.fsPath, toggle(overrides(folder.uri.fsPath), rel, checked));
+      const root = folder.uri.fsPath;
+      const rel = path.relative(root, u.fsPath).split(path.sep).join("/");
+      if (!rel) continue; // the project folder itself has no checkbox
+      const explain = () => call<{ included: boolean; reason?: string }>("explain", { root, path: rel, settings: settings(root) });
+      try {
+        const before = await explain();
+        await setOverrides(root, toggle(overrides(root), rel, checked, before.reason));
+        // Some files stay out whatever the user picks (binaries, inside an ignored folder): say why.
+        const e = checked ? await explain() : before;
+        if (checked && !e.included) vscode.window.showInformationMessage(`${rel} stays out of the snapshot: ${e.reason ?? "excluded"}.`);
+      } catch (e) {
+        showError(e);
+      }
     }
     changed();
   };
 
   context.subscriptions.push(
     log,
+    watcher,
     view,
     status,
     vscode.commands.registerCommand("snapshot.generate", pick((root) => generate(root, {}, false))),
     vscode.commands.registerCommand("snapshot.generateAndCopy", pick((root) => generate(root, {}, true))),
     vscode.commands.registerCommand("snapshot.generateChanged", pick((root) => generate(root, { git: "changed" }, false))),
-    vscode.commands.registerCommand("snapshot.generateOpenTabs", pick((root) => generate(root, { only: openTabs(root) }, false))),
+    vscode.commands.registerCommand("snapshot.generateOpenTabs", pick(async (root) => {
+      const only = openTabs(root);
+      if (only.length) await generate(root, { only }, false);
+      else vscode.window.showWarningMessage("Snapshot: no files from this folder are open in tabs.");
+    })),
     vscode.commands.registerCommand("snapshot.include", onUris(true)),
     vscode.commands.registerCommand("snapshot.exclude", onUris(false)),
     vscode.commands.registerCommand("snapshot.resetSelection", async () => {
       for (const f of vscode.workspace.workspaceFolders ?? []) await setOverrides(f.uri.fsPath, {});
       changed();
     }),
-    vscode.commands.registerCommand("snapshot.refresh", async () => {
-      for (const f of vscode.workspace.workspaceFolders ?? []) await call("refresh", { root: f.uri.fsPath }).catch(showError);
-      changed();
-    }),
+    vscode.commands.registerCommand("snapshot.refresh", refresh),
     vscode.commands.registerCommand("snapshot.chooseModel", pick(chooseModel)),
-    vscode.workspace.onDidChangeConfiguration((e) => e.affectsConfiguration("snapshot") && changed()),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("snapshot.serverPath")) {
+        void client?.then((c) => c.dispose(), () => {});
+        client = undefined;
+      }
+      if (e.affectsConfiguration("snapshot")) changed();
+    }),
     { dispose: () => void client?.then((c) => c.dispose()) },
   );
   void updateStatus(status);
@@ -114,14 +148,15 @@ function server(): Promise<SnapshotClient> {
   if (!client) {
     const setting = vscode.workspace.getConfiguration("snapshot").get<string | null>("serverPath");
     const found = resolveServerPath(setting, extensionPath, process.platform, fs.existsSync);
-    client =
+    const started: Promise<SnapshotClient> =
       "error" in found
         ? Promise.reject(new Error(found.error))
         : SnapshotClient.start(found.path, (line) => log.appendLine(line)).then((c) => {
-            c.onExit(() => (client = undefined)); // a crashed server is restarted on the next call
+            c.onExit(() => client === started && (client = undefined)); // a crashed server is restarted on the next call
             return c;
           });
-    client.catch(() => (client = undefined));
+    client = started;
+    started.catch(() => client === started && (client = undefined));
   }
   return client;
 }
@@ -170,19 +205,23 @@ async function generate(root: string, mode: Mode, copy: boolean): Promise<void> 
       const c = await server();
       const job = c.send<Summary>("generate", { root, settings: settings(root, mode) });
       let last = 0;
-      c.onNotification("progress", (p: { requestId: number; done: number; total: number }) => {
+      const off = c.onNotification("progress", (p: { requestId: number; done: number; total: number }) => {
         if (p.requestId !== job.id || p.total === 0) return;
         const pct = (p.done * 100) / p.total;
         progress.report({ message: `${p.done} / ${p.total} files`, increment: pct - last });
         last = pct;
       });
       token.onCancellationRequested(() => void c.request("cancel", { requestId: job.id }));
-      return job.result;
+      return job.result.finally(off);
     },
   );
-  const doc = await vscode.workspace.openTextDocument(summary.output);
-  await vscode.window.showTextDocument(doc, { preview: false });
-  if (copy) await vscode.env.clipboard.writeText(doc.getText());
+  if (copy) await vscode.env.clipboard.writeText(await fs.promises.readFile(summary.output, "utf8"));
+  try {
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(summary.output), { preview: false });
+  } catch {
+    // VS Code refuses to open files over 50 MB; the snapshot is still on disk.
+    vscode.window.showWarningMessage(`Snapshot written to ${summary.output}, but it is too large to open here.`);
+  }
   for (const w of summary.warnings) log.appendLine(`warning: ${w.path}: ${w.message}`);
   const message = `Snapshot: ${summary.files} files, ${tokens(summary)}${copy ? " (copied)" : ""}`;
   if (summary.warnings.length === 0) {
@@ -198,14 +237,23 @@ async function chooseModel(root: string): Promise<void> {
   if (chosen) await vscode.workspace.getConfiguration("snapshot").update("model", chosen);
 }
 
+let countJob: number | undefined;
 async function updateStatus(status: vscode.StatusBarItem): Promise<void> {
   const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!root) return status.hide();
+  let id: number | undefined;
   try {
-    const s = await call<Summary>("count", { root, settings: settings(root) });
+    const c = await server();
+    if (countJob !== undefined) void c.request("cancel", { requestId: countJob }).catch(() => {});
+    const job = c.send<Summary>("count", { root, settings: settings(root) });
+    id = countJob = job.id;
+    const s = await job.result;
+    if (countJob !== id) return;
     status.text = `$(symbol-numeric) ${tokens(s)}`;
+    status.tooltip = `Snapshot of ${path.basename(root)}: click to generate`;
     status.show();
   } catch (e) {
+    if (id !== undefined && countJob !== id) return; // replaced by a newer count
     status.text = "$(warning) Snapshot";
     status.tooltip = String(e instanceof Error ? e.message : e);
     status.show();
@@ -218,5 +266,6 @@ function tokens(s: Summary): string {
 }
 
 function showError(e: unknown): void {
+  if (e instanceof Error && e.message === "cancelled") return; // the user pressed Cancel
   vscode.window.showErrorMessage(`Snapshot: ${e instanceof Error ? e.message : String(e)}`);
 }
