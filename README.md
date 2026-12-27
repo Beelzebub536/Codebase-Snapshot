@@ -22,7 +22,7 @@ Pick the files, see the token cost, paste. As a desktop app, a VS Code extension
 Pasting files into an AI chat one by one is slow, and pasting everything wastes tokens on lock files, build output and comments, or leaks your `.env`. Snapshot makes one file that holds only what matters:
 
 - 🧹 **Clean code.** Comments are removed by real parsers for 17 languages, not by regular expressions. A file that can't be parsed is left as it is.
-- 🔢 **Token counts.** Per file and in total, with how much of the model's context window you use. Exact for GPT models, a marked estimate (`~`) for Claude, Gemini, DeepSeek and Llama.
+- 🔢 **Token counts.** Per file and in total, with how much of the model's context window you use. Exact for GPT-4o, GPT-4.1 and GPT-4, a marked estimate (`~`) for Claude, Gemini, DeepSeek and Llama.
 - 🔒 **Secrets stay out.** `.env` files, private keys and credentials are never included, whatever you click or configure.
 - 🙋 **No mystery.** Every file that is left out says why: *ignored by .gitignore (`*.log`)*, *binary*, *too large*.
 - 🌿 **Only what changed.** Snapshot just the files git reports as changed, for a quick review.
@@ -30,7 +30,7 @@ Pasting files into an AI chat one by one is slow, and pasting everything wastes 
 
 <table>
 <tr><th>Your file</th><th>In the snapshot</th></tr>
-<tr><td>
+<tr><td valign="top">
 
 ```js
 // Discount codes and their rates.
@@ -48,7 +48,7 @@ export function total(items) {
 }
 ```
 
-</td><td>
+</td><td valign="top">
 
 ```js
 const CODES = { WELCOME10: 0.1 };
@@ -109,10 +109,10 @@ snapshot
 That writes `codebase_snapshot.md`. Paste it or attach it to your chat. More you can do:
 
 ```bash
-snapshot --list                      # what would be included, and why the rest is not
-snapshot --changed                   # only files changed in git
+snapshot --list                        # what would be included, and why the rest is not
+snapshot --changed                     # only files changed in git
 snapshot --include src --model claude  # one folder, counted for Claude
-snapshot --stdout | xclip -selection clipboard   # straight to the clipboard (Linux; pbcopy on macOS, clip on Windows)
+snapshot --stdout | pbcopy             # to the clipboard (Windows: clip, Linux: xclip -sel c)
 ```
 
 All options: [docs/cli.md](docs/cli.md), or `snapshot --help`.
