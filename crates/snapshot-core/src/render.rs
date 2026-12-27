@@ -109,7 +109,9 @@ pub fn write_file(out: &mut dyn Write, format: Format, path: &str, language: Opt
     match format {
         Format::Markdown => {
             let f = fence(content);
-            write!(out, "### `{path}`\n\n{f}{}\n{content}{f}\n\n", language.unwrap_or(""))
+            // A code span around a path that itself contains backticks needs a longer delimiter.
+            let (open, close) = if path.contains('`') { ("`` ", " ``") } else { ("`", "`") };
+            write!(out, "### {open}{path}{close}\n\n{f}{}\n{content}{f}\n\n", language.unwrap_or(""))
         }
         Format::Xml => {
             write!(out, "<file path=\"{}\"", xml_escape(path, true))?;
@@ -148,6 +150,7 @@ fn xml_escape(s: &str, attribute: bool) -> String {
             '>' => out.push_str("&gt;"),
             '"' if attribute => out.push_str("&quot;"),
             '\t' | '\n' => out.push(c),
+            '\u{fffe}' | '\u{ffff}' => out.push(char::REPLACEMENT_CHARACTER),
             c if (c as u32) < 0x20 => out.push(char::REPLACEMENT_CHARACTER),
             c => out.push(c),
         }

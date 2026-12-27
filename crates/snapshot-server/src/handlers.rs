@@ -1,16 +1,15 @@
 //! Request handlers. Selection is recomputed per request from the cached scan, so it never goes stale.
 
 use std::collections::{BTreeSet, HashMap};
-use std::fs::File;
-use std::io::BufWriter;
 use std::path::PathBuf;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use snapshot_core::config::{Layer, load, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
+use snapshot_core::output::replace_file;
 use snapshot_core::tokens::{Model, model_names};
 use snapshot_core::{
     Control, Decision, Filters, Options, Override, Overrides, Scan, ScanOptions, Summary, explain, generate_with, relative_to,
@@ -355,25 +354,12 @@ fn run_job(ctx: &Ctx, output: Option<&PathBuf>, want_text: bool, control: &Contr
     let summary = match output {
         None if want_text => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut text, control),
         None => generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut std::io::sink(), control),
-        Some(path) => {
-            // Write beside the target and rename on success: a cancelled or failed run keeps the previous snapshot,
-            // and two runs on the same output never delete each other's file.
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-            let name = path.file_name().map_or_else(|| "snapshot".into(), |n| n.to_string_lossy().into_owned());
-            let tmp = path.with_file_name(format!("{name}.{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
-            let file = File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
-            let mut writer = BufWriter::new(file);
-            let result = generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, &mut writer, control)
-                .and_then(|s| std::io::Write::flush(&mut writer).map(|_| s));
-            drop(writer);
-            let result = result.and_then(|s| std::fs::rename(&tmp, path).map(|_| s));
-            if result.is_err() {
-                let _ = std::fs::remove_file(&tmp);
-            }
-            result
-        }
+        Some(path) => replace_file(path, |w| generate_with(&ctx.scan, &decisions, &ctx.options, &ctx.model, w, control)),
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| match output {
+        Some(path) if e.kind() != std::io::ErrorKind::Interrupted => format!("{}: {e}", path.display()),
+        _ => e.to_string(),
+    })?;
     let mut json = summary_json(&summary, &ctx.model, output);
     if want_text {
         // The whole snapshot: built in memory for Copy, or read back from the file just written.

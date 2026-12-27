@@ -9,6 +9,8 @@ pub enum Reason {
     IgnoreFile { file: String, pattern: String },
     Hidden,
     Symlink,
+    /// Named pipe, socket or device: reading one can block forever.
+    Special,
     Unreadable,
     Binary,
     TooLarge { size: u64, limit: u64 },
@@ -25,6 +27,7 @@ impl fmt::Display for Reason {
             Reason::IgnoreFile { file, pattern } => write!(f, "ignored by {file} (`{pattern}`)"),
             Reason::Hidden => f.write_str("hidden"),
             Reason::Symlink => f.write_str("symlink"),
+            Reason::Special => f.write_str("not a regular file"),
             Reason::Unreadable => f.write_str("unreadable"),
             Reason::Binary => f.write_str("binary"),
             Reason::TooLarge { size, limit } => write!(f, "too large ({size} > {limit} bytes)"),

@@ -124,6 +124,9 @@ pub fn user_config_dir() -> Option<PathBuf> {
 
 /// User config (from `user_dir`) + project `.snapshot.toml` (in `root`), each optional, then `profile` applied.
 pub fn load(root: &Path, user_dir: Option<&Path>, profile: Option<&str>) -> Result<(Layer, Vec<Warning>), String> {
+    if root.exists() && !root.is_dir() {
+        return Err(format!("{} is a file; choose the project folder", root.display()));
+    }
     let mut warnings = Vec::new();
     let mut merged = Layer::default();
     for path in [user_dir.map(|d| d.join("config.toml")), Some(root.join(PROJECT_FILE))].into_iter().flatten() {

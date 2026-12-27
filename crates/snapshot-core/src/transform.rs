@@ -1,8 +1,9 @@
 //! Per-file text cleanup: comments, blank lines, trailing whitespace, original line numbers.
 
+use std::collections::HashSet;
 use std::fmt::Write;
 
-use crate::strip::strip_comments;
+use crate::strip::{literal_lines, strip_comments};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BlankLines {
@@ -42,27 +43,36 @@ pub fn transform(text: &str, language: Option<&str>, opts: &TransformOptions) ->
     };
     let original: Vec<&str> = text.lines().collect();
     let blank = |l: &str| l.trim().is_empty();
+    let current = stripped.as_deref().unwrap_or(text);
+    // Costs a parse, so only when there is a blank line or trailing space the cleanup below could touch.
+    let literal = match language {
+        Some(lang) if current.lines().any(|l| blank(l) || l.trim_end() != l) => literal_lines(current, lang),
+        _ => HashSet::new(),
+    };
 
     // (original line number, text). Stripping keeps line positions, so index i is original line i + 1.
     let mut lines: Vec<(usize, &str)> = Vec::new();
-    for (i, line) in stripped.as_deref().unwrap_or(text).lines().enumerate() {
+    for (i, line) in current.lines().enumerate() {
         if blank(line) && !original.get(i).is_none_or(|l| blank(l)) {
             continue; // only a comment was here
         }
-        lines.push((i + 1, if opts.strip_trailing_whitespace { line.trim_end() } else { line }));
+        lines.push((i + 1, if opts.strip_trailing_whitespace && !literal.contains(&i) { line.trim_end() } else { line }));
     }
+    // A blank line that belongs to a string is content; one after a trailing `\` ends the continued statement.
+    let continued = |n: usize| n > 1 && original.get(n - 2).is_some_and(|l| l.ends_with('\\'));
+    let blank = |n: usize, l: &str| blank(l) && !literal.contains(&(n - 1)) && !continued(n);
     match opts.blank_lines {
         BlankLines::Keep => {}
-        BlankLines::Remove => lines.retain(|(_, l)| !blank(l)),
+        BlankLines::Remove => lines.retain(|&(n, l)| !blank(n, l)),
         BlankLines::Collapse => {
             let mut kept: Vec<(usize, &str)> = Vec::with_capacity(lines.len());
             for (n, l) in lines {
-                if blank(l) && kept.last().is_none_or(|(_, prev)| blank(prev)) {
+                if blank(n, l) && kept.last().is_none_or(|&(p, prev)| blank(p, prev)) {
                     continue;
                 }
                 kept.push((n, l));
             }
-            while kept.last().is_some_and(|(_, l)| blank(l)) {
+            while kept.last().is_some_and(|&(n, l)| blank(n, l)) {
                 kept.pop();
             }
             lines = kept;
@@ -120,6 +130,33 @@ mod tests {
         assert_eq!(run("\n\na\n\n", None, |_| {}).0, "a\n");
         assert_eq!(run("\n\na\n\n", None, |o| o.blank_lines = BlankLines::Remove).0, "a\n");
         assert_eq!(run("\n\na\n\n", None, |o| o.blank_lines = BlankLines::Keep).0, "\n\na\n\n");
+    }
+
+    #[test]
+    fn strings_are_never_changed() {
+        for (lang, src) in [
+            ("python", "s = \"\"\"a  \n\n\n\nb\"\"\"\n"),
+            ("javascript", "const s = `a  \n\n\n${ x }\n  \nb`;\n"),
+            ("bash", "cat <<EOF\na  \n\n\nb\nEOF\n"),
+            ("rust", "const S: &str = r#\"a  \n\n\nb\"#;\n"),
+            ("go", "package a\n\nvar s = `a  \n\n\nb`\n"),
+            ("ruby", "s = <<~E\n  a  \n\n\n  b\nE\n"),
+            ("php", "<?php\n$s = <<<E\na  \n\n\nb\nE;\n"),
+            ("java", "class A { String s = \"\"\"\n  a \n\n\n  b\"\"\"; }\n"),
+            ("kotlin", "val s = \"\"\"a  \n\n\nb\"\"\"\n"),
+            ("swift", "let s = \"\"\"\na  \n\n\nb\n\"\"\"\n"),
+            ("csharp", "class A { string s = @\"a  \n\n\nb\"; }\n"),
+        ] {
+            assert_eq!(run(src, Some(lang), |_| {}), (src.to_string(), None), "{lang}");
+            let keep = run(src, Some(lang), |o| (o.strip_comments, o.blank_lines) = (false, BlankLines::Remove)).0;
+            assert_eq!(keep, src.replace("package a\n\n", "package a\n"), "{lang}");
+        }
+    }
+
+    #[test]
+    fn blank_line_after_a_continuation_stays() {
+        let src = "x = 1 + 2 \\\n\ny = 3\n";
+        assert_eq!(run(src, Some("python"), |o| o.blank_lines = BlankLines::Remove).0, src);
     }
 
     #[test]

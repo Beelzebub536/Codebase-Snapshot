@@ -135,6 +135,9 @@ fn never_list_is_never_listed() {
         (".gitignore", b"!.env\n!*.pem\n"),
         (".env", b"SECRET=1"),
         (".env.local", b"SECRET=1"),
+        ("prod.env", b"SECRET=1"),
+        (".envrc", b"export SECRET=1"),
+        ("example.env", b"KEY="),
         (".env.example", b"KEY="),
         (".env.sample", b"KEY="),
         ("keys/id_rsa", b"private"),
@@ -152,15 +155,56 @@ fn never_list_is_never_listed() {
     for opts in [ScanOptions::default(), all_rules_off] {
         let s = scan(t.path(), &opts).unwrap();
         let paths: Vec<&str> = s.entries.iter().map(|e| e.path.as_str()).collect();
-        for never in [".env", ".env.local", "keys/id_rsa", "cert.pem", "server.key", ".ssh", ".aws/credentials", "infra/terraform.tfstate", ".npmrc"] {
+        for never in [".env", ".env.local", "prod.env", ".envrc", "keys/id_rsa", "cert.pem", "server.key", ".ssh", ".aws/credentials", "infra/terraform.tfstate", ".npmrc"] {
             assert!(!paths.contains(&never), "{never} listed: {paths:?}");
         }
-        for kept in [".env.example", ".env.sample", "keys/id_rsa.pub", ".aws/config", "a.rs"] {
+        for kept in ["example.env", ".env.example", ".env.sample", "keys/id_rsa.pub", ".aws/config", "a.rs"] {
             assert!(paths.contains(&kept), "{kept} missing: {paths:?}");
         }
         // An override cannot pick what was never listed.
         let o: snapshot_core::Overrides = [(".env".to_string(), snapshot_core::Override::Include)].into();
         let d = snapshot_core::select(&s, &snapshot_core::Filters::default(), &o).unwrap();
         assert!(d.iter().all(|d| d.entry.path != ".env"));
+    }
+}
+
+/// Reading a named pipe blocks until someone writes to it: the scan must not touch it.
+#[cfg(unix)]
+#[test]
+fn named_pipe_does_not_hang() {
+    let t = fixture(&[("a.rs", b"")]);
+    assert!(std::process::Command::new("mkfifo").arg(t.path().join("pipe")).status().unwrap().success());
+    let s = scan(t.path(), &ScanOptions::default()).unwrap();
+    assert_eq!(entry(&s.entries, "pipe").excluded, Some(Reason::Special));
+}
+
+/// Scanning a subfolder of a repository still honours the repository's own rules.
+#[test]
+fn rules_above_the_scan_root_apply_inside_a_repository() {
+    let files: &[(&str, &[u8])] =
+        &[(".gitignore", b"notes.txt\n/sub/top.txt\n"), ("sub/notes.txt", b""), ("sub/top.txt", b""), ("sub/a.rs", b"")];
+    let t = fixture(files);
+    let excluded = |t: &tempfile::TempDir| -> Vec<String> {
+        let s = scan(&t.path().join("sub"), &ScanOptions::default()).unwrap();
+        s.entries.into_iter().filter(|e| e.excluded.is_some()).map(|e| e.path).collect()
+    };
+    assert!(excluded(&t).is_empty(), "not a repository: files above the project do not matter");
+    std::fs::create_dir(t.path().join(".git")).unwrap();
+    assert_eq!(excluded(&t), ["notes.txt", "top.txt"]);
+}
+
+#[test]
+fn git_info_exclude_applies_also_in_a_worktree() {
+    let t = fixture(&[
+        ("main/.git/info/exclude", b"private.md\n"),
+        ("main/.git/worktrees/wt/commondir", b"../..\n"),
+        ("main/private.md", b""),
+        ("wt/.git", b"gitdir: ../main/.git/worktrees/wt\n"),
+        ("wt/private.md", b""),
+        ("wt/a.rs", b""),
+    ]);
+    for root in ["main", "wt"] {
+        let s = scan(&t.path().join(root), &ScanOptions::default()).unwrap();
+        assert!(entry(&s.entries, "private.md").excluded.is_some(), "{root}");
     }
 }

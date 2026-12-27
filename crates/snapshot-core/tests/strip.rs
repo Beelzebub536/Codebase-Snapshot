@@ -75,3 +75,15 @@ fn docstring_that_is_the_whole_body_is_kept() {
     let src = "def f():\n    \"\"\"doc\"\"\"  # c\n";
     assert_eq!(strip_comments(src, "python", true), Ok("def f():\n    \"\"\"doc\"\"\"\n".to_string()));
 }
+
+#[test]
+fn f_strings_and_bytes_are_not_docstrings() {
+    let src = "def f():\n    f\"{x()}\"\n    b\"y\"\n    return 1\n";
+    assert_eq!(strip_comments(src, "python", true), Ok(src.to_string()));
+}
+
+#[test]
+fn comment_lookalike_in_a_ruby_heredoc_is_kept() {
+    let src = "eval <<-EOM\n  warn \"from #\\{where}. Use #{x} instead\"\nEOM\n";
+    assert_eq!(strip_comments(src, "ruby", false), Ok(src.to_string()));
+}

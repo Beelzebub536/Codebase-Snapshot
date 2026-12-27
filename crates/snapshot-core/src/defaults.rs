@@ -17,6 +17,14 @@ coverage/
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
+bun.lock
+Cargo.lock
+poetry.lock
+uv.lock
+Pipfile.lock
+Gemfile.lock
+composer.lock
+go.sum
 next-env.d.ts
 favicon.ico
 codebase_snapshot.*
@@ -24,11 +32,15 @@ codebase_snapshot.*
 
 /// Secrets and credentials, in gitignore syntax. Never listed, so no rule, flag, config or override can include them.
 pub const NEVER: &str = "\
-.env
+*.env
 .env.*
+.envrc
 !.env.example
 !.env.sample
 !.env.template
+!example.env
+!sample.env
+!template.env
 *.pem
 *.key
 *.p12

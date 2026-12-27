@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use ignore::Match;
-use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use ignore::gitignore::{Gitignore, GitignoreBuilder, gitconfig_excludes_path};
 
 use crate::{Reason, Warning};
 
@@ -49,10 +49,27 @@ impl IgnoreStack {
         self.never.matched(abs, is_dir).is_ignore()
     }
 
-    /// Load `.snapshotignore` and `.gitignore` from `dir` (absolute) as level `depth`.
+    /// Rules from outside the scan root that git also applies: the user's global ignore file and, when `root` is a
+    /// subfolder of a repository, the ignore files of the folders above it.
+    pub fn push_parents(&mut self, root: &Path, warnings: &mut Vec<Warning>) {
+        let Some(repo) = root.ancestors().find(|a| a.join(".git").exists()) else { return };
+        if let Some(git) = gitconfig_excludes_path().and_then(|p| self.load(repo, &p, warnings)) {
+            self.levels.push(Level { depth: 0, snapshot: None, git: Some(git) });
+        }
+        let mut above: Vec<&Path> = root.ancestors().skip(1).take_while(|a| a.starts_with(repo)).collect();
+        above.reverse();
+        for dir in above {
+            self.push_dir(dir, 0, warnings);
+        }
+    }
+
+    /// Load `.snapshotignore`, `.gitignore` and a repository's `info/exclude` from `dir` (absolute) as level `depth`.
     pub fn push_dir(&mut self, dir: &Path, depth: usize, warnings: &mut Vec<Warning>) {
-        let snapshot = self.load(dir, SNAPSHOT_IGNORE, warnings);
-        let git = self.load(dir, GIT_IGNORE, warnings);
+        if let Some(git) = git_dir(dir).and_then(|g| self.load(dir, &g.join("info/exclude"), warnings)) {
+            self.levels.push(Level { depth, snapshot: None, git: Some(git) });
+        }
+        let snapshot = self.load(dir, &dir.join(SNAPSHOT_IGNORE), warnings);
+        let git = self.load(dir, &dir.join(GIT_IGNORE), warnings);
         if snapshot.is_some() || git.is_some() {
             self.levels.push(Level { depth, snapshot, git });
         }
@@ -84,24 +101,40 @@ impl IgnoreStack {
         None
     }
 
-    fn load(&self, dir: &Path, name: &str, warnings: &mut Vec<Warning>) -> Option<Gitignore> {
-        let path = dir.join(name);
-        let Ok(bytes) = std::fs::read(&path) else { return None };
+    /// The patterns in the file `path`, applied relative to `dir`.
+    fn load(&self, dir: &Path, path: &Path, warnings: &mut Vec<Warning>) -> Option<Gitignore> {
+        if !path.is_file() {
+            return None; // absent, or a pipe that would block the read
+        }
+        let Ok(bytes) = std::fs::read(path) else { return None };
         let mut b = builder(dir);
         // Line by line, lossily: one bad line (invalid glob or non-UTF-8 byte) must not drop the rest.
         let text = String::from_utf8_lossy(&bytes);
         for (i, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
-            if let Err(e) = b.add_line(Some(path.clone()), line) {
-                warnings.push(Warning { path: rel_path(&self.root, &path), message: format!("line {}: {e}", i + 1) });
+            if let Err(e) = b.add_line(Some(path.to_path_buf()), line) {
+                warnings.push(Warning { path: rel_path(&self.root, path), message: format!("line {}: {e}", i + 1) });
             }
         }
         match b.build() {
             Ok(gi) => Some(gi),
             Err(e) => {
-                warnings.push(Warning { path: rel_path(&self.root, &path), message: e.to_string() });
+                warnings.push(Warning { path: rel_path(&self.root, path), message: e.to_string() });
                 None
             }
         }
+    }
+}
+
+/// The folder holding `info/exclude` for the repository at `dir`. In a worktree or submodule `.git` is a file.
+fn git_dir(dir: &Path) -> Option<PathBuf> {
+    let git = dir.join(".git");
+    if !git.is_file() {
+        return git.is_dir().then_some(git);
+    }
+    let own = dir.join(std::fs::read_to_string(&git).ok()?.strip_prefix("gitdir:")?.trim());
+    match std::fs::read_to_string(own.join("commondir")) {
+        Ok(common) => Some(own.join(common.trim())), // worktrees share the main repository's file
+        Err(_) => Some(own),
     }
 }
 

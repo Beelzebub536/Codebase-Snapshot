@@ -1,6 +1,5 @@
 //! Command-line front end: flags -> one config layer, then print. No logic beyond formatting lives here.
 
-use std::fs::File;
 use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -8,6 +7,7 @@ use std::process::ExitCode;
 use clap::{ArgGroup, CommandFactory, Parser};
 use snapshot_core::config::{Layer, load, parse, resolve, user_config_dir};
 use snapshot_core::git::{GitMode, changed_files};
+use snapshot_core::output::replace_file;
 use snapshot_core::tokens::Model;
 use snapshot_core::{Decision, Override, Summary, explain, generate, relative_to, scan, select};
 
@@ -84,7 +84,7 @@ struct Args {
     /// Skip files with this extension (no dot); repeatable
     #[arg(long, value_name = "EXT")]
     disable_ext: Vec<String>,
-    /// Only include paths matching this glob; repeatable
+    /// Only include paths matching this glob (`*.rs`, `src`, `src/**/*.ts`); repeatable
     #[arg(long, value_name = "GLOB")]
     include: Vec<String>,
     /// Exclude paths matching this glob; repeatable, beats --include
@@ -158,15 +158,24 @@ fn run(args: Args) -> Result<(), String> {
         return Ok(());
     }
 
-    let io_err = |e: io::Error| e.to_string();
     // The file is created only now, after every check that can fail.
-    let mut writer: BufWriter<Box<dyn Write>> = BufWriter::new(match &output {
-        Some(path) => Box::new(File::create(path).map_err(|e| format!("{}: {e}", path.display()))?),
-        None => Box::new(io::stdout().lock()),
-    });
-    let summary = generate(&scan, &decisions, &r.options, &r.model, &mut writer).map_err(io_err)?;
-    writer.flush().map_err(io_err)?;
+    let write = |w: &mut dyn Write| generate(&scan, &decisions, &r.options, &r.model, w);
+    let result = match &output {
+        Some(path) => replace_file(path, write).map_err(|e| format!("{}: {e}", path.display())),
+        None => {
+            let mut out = BufWriter::new(io::stdout().lock());
+            match write(&mut out).and_then(|s| out.flush().map(|_| s)) {
+                // `snapshot --stdout | head`: the reader has what it wanted.
+                Err(e) if e.kind() == io::ErrorKind::BrokenPipe => return Ok(()),
+                other => other.map_err(|e| e.to_string()),
+            }
+        }
+    };
+    let summary = result?;
     print_warnings(&summary.warnings);
+    if summary.files == 0 {
+        eprintln!("warning: no files matched, so the snapshot is empty; --list shows why each file was left out");
+    }
     if let Some(path) = &output {
         if args.json {
             println!("{}", json_summary(path, &summary, &r.model));
@@ -232,7 +241,9 @@ fn print_summary(path: &std::path::Path, s: &Summary, model: &Model) {
         model.percent(s.tokens),
         group(model.context_window)
     );
-    eprintln!("heaviest:");
+    if s.files > 0 {
+        eprintln!("heaviest:");
+    }
     for (file, tokens) in heaviest(s) {
         eprintln!("  {:>9}  {file}", group(*tokens as u64));
     }

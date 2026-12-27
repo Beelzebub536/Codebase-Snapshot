@@ -238,3 +238,14 @@ fn bad_set_value_is_clear() {
     assert_eq!(o.status.code(), Some(1));
     assert!(stderr(&o).contains("--set"), "{}", stderr(&o));
 }
+
+#[test]
+fn empty_result_and_file_path_are_explained() {
+    let t = fixture();
+    let o = run(t.path(), &["--include", "*.nope"]);
+    assert_eq!(o.status.code(), Some(0));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("no files matched"), "{o:?}");
+    let o = run(&t.path().join("src/main.rs"), &[]);
+    assert_eq!(o.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&o.stderr).contains("choose the project folder"), "{o:?}");
+}

@@ -37,7 +37,7 @@ pub struct Entry {
     pub size: u64,
     pub binary: bool,
     pub language: Option<&'static str>,
-    /// Only scan-time reasons: DefaultIgnore, IgnoreFile, Hidden, Symlink, Unreadable.
+    /// Only scan-time reasons: DefaultIgnore, IgnoreFile, Hidden, Symlink, Special, Unreadable.
     pub excluded: Option<Reason>,
 }
 
@@ -59,6 +59,7 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
     let mut warnings = Vec::new();
     let mut stack = IgnoreStack::new(root, &opts.default_ignores, &mut warnings);
     if opts.use_ignore_files {
+        stack.push_parents(root, &mut warnings);
         stack.push_dir(root, 0, &mut warnings);
     }
 
@@ -89,6 +90,8 @@ pub fn scan(root: &Path, opts: &ScanOptions) -> io::Result<Scan> {
         }
         let excluded = if e.path_is_symlink() {
             Some(Reason::Symlink)
+        } else if !is_dir && !e.file_type().is_file() {
+            Some(Reason::Special)
         } else if !opts.include_hidden && e.file_name().to_string_lossy().starts_with('.') {
             Some(Reason::Hidden)
         } else {

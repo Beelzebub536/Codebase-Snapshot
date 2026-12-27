@@ -54,11 +54,11 @@ pub struct Decision<'a> {
 
 /// Exclusions that are facts about the file, not preferences: no override can include it.
 fn is_fact(rule: &Option<Reason>) -> bool {
-    matches!(rule, Some(Reason::Binary | Reason::Symlink | Reason::Unreadable))
+    matches!(rule, Some(Reason::Binary | Reason::Symlink | Reason::Special | Reason::Unreadable))
 }
 
 impl Decision<'_> {
-    /// True when no user choice can include this entry (binary, symlink, unreadable).
+    /// True when no user choice can include this entry (binary, symlink, special file, unreadable).
     pub fn locked(&self) -> bool {
         is_fact(&self.rule)
     }
@@ -105,7 +105,7 @@ pub fn explain<'a, 'b>(decisions: &'b [Decision<'a>], path: &str) -> Option<&'b 
     let path = path.trim_end_matches('/');
     decisions.iter().find(|d| d.entry.path == path).or_else(|| {
         decisions.iter().find(|d| {
-            d.entry.is_dir && d.entry.excluded.is_some() && path.strip_prefix(d.entry.path.as_str()).is_some_and(|rest| rest.starts_with('/'))
+            d.entry.excluded.is_some() && path.strip_prefix(d.entry.path.as_str()).is_some_and(|rest| rest.starts_with('/'))
         })
     })
 }
@@ -137,7 +137,7 @@ fn file_rule(e: &Entry, f: &Filters, include: &GlobSet, exclude: &GlobSet) -> Op
         return Some(Reason::Extension { ext });
     }
     if let Some(&i) = exclude.matches(&e.path).first() {
-        return Some(Reason::ExcludeGlob { pattern: f.exclude_globs[i].clone() });
+        return Some(Reason::ExcludeGlob { pattern: f.exclude_globs[i / 2].clone() });
     }
     if !f.include_globs.is_empty() && !include.is_match(&e.path) {
         return Some(Reason::NotInIncludeGlobs);
@@ -158,10 +158,20 @@ fn find_override<'a>(path: &str, overrides: &'a Overrides) -> Option<(&'a String
     }
 }
 
+/// Like gitignore: a pattern without '/' matches at any depth, a leading '/' or "./" means the root, and a folder
+/// covers everything in it. Two globs per pattern, so match index / 2 is the pattern's index.
 fn glob_set(patterns: &[String]) -> Result<GlobSet, globset::Error> {
     let mut b = GlobSetBuilder::new();
     for p in patterns {
-        b.add(GlobBuilder::new(p).case_insensitive(cfg!(windows)).literal_separator(true).build()?);
+        let glob = p.trim_end_matches('/');
+        let glob = match glob.strip_prefix("./").or_else(|| glob.strip_prefix('/')) {
+            Some(anchored) => anchored.to_string(),
+            None if glob.contains('/') => glob.to_string(),
+            None => format!("**/{glob}"),
+        };
+        for g in [&glob, &format!("{glob}/**")] {
+            b.add(GlobBuilder::new(g).case_insensitive(cfg!(windows)).literal_separator(true).build()?);
+        }
     }
     b.build()
 }

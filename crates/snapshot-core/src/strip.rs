@@ -2,7 +2,7 @@
 //! so line N of the result is line N of the original.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use tree_sitter::{Language, Node, Parser, Tree};
@@ -74,7 +74,7 @@ fn removable(tree: &Tree, source: &str, docstrings: bool) -> Vec<Range<usize>> {
     let mut cursor = tree.walk();
     loop {
         let node = cursor.node();
-        let remove = is_comment(node, source) || (docstrings && is_docstring(node));
+        let remove = is_comment(node, source) || (docstrings && is_docstring(node, source));
         if remove {
             ranges.push(node.byte_range());
         }
@@ -89,16 +89,44 @@ fn removable(tree: &Tree, source: &str, docstrings: bool) -> Vec<Range<usize>> {
     }
 }
 
+/// Line indexes that end inside a multi-line string or heredoc: their blank lines and trailing spaces are data.
+pub(crate) fn literal_lines(source: &str, language: &str) -> HashSet<usize> {
+    let mut lines = HashSet::new();
+    let Ok(Some(tree)) = parse(language, source) else { return lines };
+    let mut cursor = tree.walk();
+    loop {
+        let node = cursor.node();
+        let (first, last) = (node.start_position().row, node.end_position().row);
+        let literal = is_literal(node);
+        if literal {
+            lines.extend(first..last);
+        }
+        if first < last && !literal && cursor.goto_first_child() {
+            continue;
+        }
+        while !cursor.goto_next_sibling() {
+            if !cursor.goto_parent() {
+                return lines;
+            }
+        }
+    }
+}
+
 fn is_comment(node: Node, source: &str) -> bool {
     let shebang = node.start_byte() == 0 && source.starts_with("#!");
     node.is_named() && node.kind().ends_with("comment") && !shebang && !inside_literal(node)
 }
 
-/// Some grammars report comment-looking text inside a value as a comment (HTML: `title="<!-- x -->"`).
+fn is_literal(node: Node) -> bool {
+    ["string", "heredoc", "nowdoc"].iter().any(|k| node.kind().contains(k))
+}
+
+/// Some grammars report comment-looking text inside a value as a comment (HTML: `title="<!-- x -->"`, Ruby: `#\{x}`
+/// in a heredoc).
 fn inside_literal(node: Node) -> bool {
     let mut p = node.parent();
     while let Some(n) = p {
-        if n.kind().contains("string") || n.kind().contains("attribute_value") {
+        if is_literal(n) || n.kind().contains("attribute_value") {
             return true;
         }
         p = n.parent();
@@ -107,11 +135,15 @@ fn inside_literal(node: Node) -> bool {
 }
 
 /// First statement (comments aside) of a module, class body or function body that is a bare string.
-fn is_docstring(node: Node) -> bool {
+fn is_docstring(node: Node, source: &str) -> bool {
     if node.kind() != "expression_statement" || node.named_child_count() != 1 {
         return false;
     }
     if node.named_child(0).is_none_or(|c| c.kind() != "string") {
+        return false;
+    }
+    // f"..." and b"..." are ordinary expressions, not docstrings.
+    if source[node.byte_range()].chars().take_while(char::is_ascii_alphabetic).any(|c| "fFbB".contains(c)) {
         return false;
     }
     let mut prev = node.prev_named_sibling();

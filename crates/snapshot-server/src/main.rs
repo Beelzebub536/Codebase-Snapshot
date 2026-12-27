@@ -72,6 +72,10 @@ fn main() {
                 continue;
             }
         };
+        if !msg.is_object() {
+            out.reply(&Value::Null, Err(Error::new(-32600, "expected one JSON object per line (batches are not supported)")));
+            continue;
+        }
         let id = msg.get("id").cloned();
         let method = msg.get("method").and_then(Value::as_str).unwrap_or_default().to_string();
         let params = msg.get("params").cloned().unwrap_or_else(|| json!({}));

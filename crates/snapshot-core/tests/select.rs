@@ -189,3 +189,25 @@ fn binary_cannot_be_forced_in() {
     let big = find(&d, "big.txt");
     assert!(big.included && !big.locked());
 }
+
+#[test]
+fn globs_match_like_gitignore() {
+    let t = fixture(&[("a.rs", b""), ("src/b.rs", b""), ("src/deep/c.rs", b""), ("src/d.md", b""), ("tests/src/e.md", b"")]);
+    let s = scan_of(&t);
+    let none = Overrides::new();
+    let with = |glob: &str| -> Vec<String> {
+        let f = Filters { include_globs: vec![glob.into()], ..Filters::default() };
+        let d = select(&s, &f, &none).unwrap();
+        d.iter().filter(|d| d.included && !d.entry.is_dir).map(|d| d.entry.path.clone()).collect()
+    };
+    assert_eq!(with("*.rs"), ["a.rs", "src/b.rs", "src/deep/c.rs"]);
+    assert_eq!(with("/*.rs"), ["a.rs"]);
+    assert_eq!(with("src/*.rs"), ["src/b.rs"]);
+    for folder in ["src/deep", "src/deep/", "./src/deep", "deep"] {
+        assert_eq!(with(folder), ["src/deep/c.rs"], "{folder}");
+    }
+    let f = Filters { exclude_globs: vec!["*.md".into(), "src".into()], ..Filters::default() };
+    let d = select(&s, &f, &none).unwrap();
+    assert_eq!(find(&d, "src/b.rs").rule, Some(Reason::ExcludeGlob { pattern: "src".into() }));
+    assert!(find(&d, "a.rs").included);
+}

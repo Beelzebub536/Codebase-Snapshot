@@ -7,6 +7,7 @@ pub mod defaults;
 pub mod generate;
 pub mod git;
 mod ignore_rules;
+pub mod output;
 pub mod reason;
 pub mod render;
 pub mod scan;

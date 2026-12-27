@@ -87,7 +87,8 @@ fn git<S: AsRef<std::ffi::OsStr>>(root: &Path, args: &[S]) -> Result<Vec<u8>, St
         return Err(format!("{} is not inside a git repository", root.display()));
     }
     let shown: Vec<String> = args.iter().map(|a| a.as_ref().to_string_lossy().into_owned()).collect();
-    Err(format!("git {}: {}", shown.join(" "), stderr.lines().next().unwrap_or("failed")))
+    let start = shown.chunks(2).take_while(|pair| pair[0] == "-c").count() * 2; // our own safety settings are noise
+    Err(format!("git {}: {}", shown[start..].join(" "), stderr.lines().next().unwrap_or("failed")))
 }
 
 /// Runs git with an argument array (never a shell). Any exit status is returned.
